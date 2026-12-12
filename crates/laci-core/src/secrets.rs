@@ -95,7 +95,7 @@ fn found(dir: &Path) -> Result<Vec<Found>> {
         base = vec![format!("--git-dir={}", at.display()), format!("--work-tree={}", dir.display())];
     }
     let repo = Repo::at(dir);
-    let specs: Vec<String> = NAMES.iter().map(|name| format!(":(glob,icase)**/{name}")).collect();
+    let specs = NAMES.iter().map(|name| format!(":(glob,icase)**/{name}")).collect::<Vec<_>>();
     let list = |what: &[&str], tracked: bool| -> Result<Vec<Found>> {
         let mut args: Vec<&str> = base.iter().map(String::as_str).collect();
         args.extend_from_slice(what);
@@ -143,8 +143,8 @@ fn project(env: &Env, node: &Value) -> Result<PathBuf> {
 /// `secrets/check`: the files that look like secrets and that Git would add or already tracks, by name.
 pub fn check(env: &Env, node: &Value) -> Result<Value> {
     let found = found(&project(env, node)?)?;
-    let shown: Vec<Value> =
-        found.iter().take(SHOWN).map(|found| json!({"path":found.path,"tracked":found.tracked})).collect();
+    let shown =
+        found.iter().take(SHOWN).map(|found| json!({"path":found.path,"tracked":found.tracked})).collect::<Vec<_>>();
     Ok(json!({"files":shown,"more":found.len().saturating_sub(SHOWN)}))
 }
 
@@ -307,11 +307,11 @@ pub fn keep_out(env: &Env, node: &Value, list: &Value, by: &str) -> Result<Value
         let has = |line: &str| {
             text.split(|b| *b == b'\n').any(|have| have.strip_suffix(b"\r").unwrap_or(have) == line.as_bytes())
         };
-        let tracked: Vec<&str> = chosen.iter().filter(|found| found.tracked).map(|found| found.path.as_str()).collect();
+        let tracked = chosen.iter().filter(|found| found.tracked).map(|found| found.path.as_str()).collect::<Vec<_>>>();
         // A file Git can still add needs its line even if one is there: a later rule may let the file back in, and
         // the last line that matches wins.
-        let added: Vec<&Found> =
-            chosen.into_iter().filter(|found| !found.tracked || !has(&pattern(&found.path))).collect();
+        let added =
+            chosen.into_iter().filter(|found| !found.tracked || !has(&pattern(&found.path))).collect::<Vec<_>>();
         if added.is_empty() {
             let it = them(tracked.len());
             return Err(format!(
@@ -330,7 +330,7 @@ deleting {it}.",
             after.extend_from_slice(pattern(&found.path).as_bytes());
             after.extend_from_slice(eol);
         }
-        let names: Vec<&str> = added.iter().map(|found| found.path.as_str()).collect();
+        let names = added.iter().map(|found| found.path.as_str()).collect::<Vec<_>>();
         let what = if let [one] = names.as_slice() { (*one).to_owned() } else { format!("{} files", names.len()) };
         let title = format!("Added {what} to .gitignore in {}", string(node, "name"));
         let say = json!({"form":"keptOut","files":names.len(),"name":string(node, "name")});
@@ -346,11 +346,11 @@ deleting {it}.",
         }
         match found(&dir) {
             Ok(now) => {
-                let open: Vec<&str> = names
+                let open= names
                     .iter()
                     .copied()
                     .filter(|path| now.iter().any(|found| !found.tracked && found.path == *path))
-                    .collect();
+                    .collect::<Vec<_>>();
                 if !open.is_empty() {
                     let it = them(open.len());
                     warnings.push(format!("Git can still add {}: another .gitignore lets {it} in.", open.join(", ")));

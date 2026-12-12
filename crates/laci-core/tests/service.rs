@@ -1169,7 +1169,7 @@ fn sessions_only_the_backup_holds_are_listed_and_can_be_put_back() {
     fs::remove_file(&session).unwrap();
     fs::remove_file(&rollout).unwrap();
     let snap = service.rescan().unwrap();
-    let kept: Vec<&Value> = snap["sessions"].as_array().unwrap().iter().filter(|s| s["backup"] == true).collect();
+    let kept = snap["sessions"].as_array().unwrap().iter().filter(|s| s["backup"] == true).collect::<Vec<_>>();
     assert_eq!(kept.len(), 2, "one per deleted session; subagent logs and memory are not sessions");
     let lost = *kept.iter().find(|s| s["provider"] == "claude").unwrap();
     assert_eq!(

@@ -323,7 +323,7 @@ pub fn validate_agent(env: &Env, raw: &Value) -> Result<Value> {
         }
     }
     let mut models = vec![];
-    let listed: Vec<Value> = match &raw["models"] {
+    let listed = match &raw["models"] {
         Value::String(line) => line.split([',', ' ', '\n']).filter(|s| !s.is_empty()).map(|s| json!(s)).collect(),
         Value::Array(list) => list.clone(),
         Value::Null => vec![],

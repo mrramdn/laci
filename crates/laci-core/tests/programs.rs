@@ -135,12 +135,12 @@ fn every_git_call_switches_hooks_off() {
     let mut calls = 0;
     for line in fs::read_to_string(&trace).unwrap().lines() {
         let event: Value = serde_json::from_str(line).unwrap();
-        let argv: Vec<&str> = event["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let argv = event["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
         // Laci's own calls, not a Git that Git started.
         if event["event"] != "start" || argv.get(1) != Some(&"--no-pager") {
             continue;
         }
-        let settings: Vec<&str> = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect();
+        let settings = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect::<Vec<_>>();
         assert!(settings.contains(&hooks), "{argv:?}");
         assert!(!settings.contains(&"core.longpaths=true"), "{argv:?}");
         calls += 1;
@@ -174,16 +174,16 @@ fn the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing() {
     assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
 
     let hooks = "core.hooksPath=/dev/null";
-    let events: Vec<Value> =
-        fs::read_to_string(&trace).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let events =
+        fs::read_to_string(&trace).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect::<Vec<_>>();
     let mut made = vec![];
     for start in events.iter().filter(|event| event["event"] == "start") {
-        let argv: Vec<&str> = start["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let argv = start["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
         // Laci's own calls, not a Git that Git started.
         if argv.get(1) != Some(&"--no-pager") {
             continue;
         }
-        let settings: Vec<&str> = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect();
+        let settings = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect::<Vec<_>>();
         assert!(settings.contains(&"core.fsmonitor=false"), "{argv:?}");
         let asks = events.iter().find(|event| {
             event["sid"] == start["sid"] && event["event"] == "def_param" && event["param"] == "GIT_TERMINAL_PROMPT"

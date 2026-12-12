@@ -687,10 +687,10 @@ fn link(
         let at = string(&backup, "at").to_owned();
         let (live, pending) = {
             let claude = &snapshot["claude"];
-            let sessions: Vec<&Value> = array(&snapshot["sessions"])
+            let sessions = array(&snapshot["sessions"])
                 .iter()
                 .filter(|s| s["backup"] != true && copied_by(choice.as_ref(), claude, on, s))
-                .collect();
+                .collect::<Vec<_>>();
             // At risk: what changed after the last run, and what is older but not in the copy as that run left it:
             // one the run didn't take because it was chosen since, or one Laci moved into a chosen project since.
             // One an earlier run copied as it is now is safe.
@@ -704,10 +704,10 @@ fn link(
             let pending = ran.then(|| {
                 sessions.iter().copied().filter(|&s| string(s, "updatedAt") > at.as_str() || !taken(s)).count()
             });
-            let live: Vec<(String, String)> = sessions
+            let live = sessions
                 .iter()
                 .map(|s| (string(s, "provider").to_owned(), string(s, "updatedAt").to_owned()))
-                .collect();
+                .collect::<Vec<_>>();
             (live, pending)
         };
         if let Some(pending) = pending {
@@ -728,8 +728,8 @@ fn link(
                     folders.entry(cwd).or_insert_with(|| nearest(&snapshot["nodes"], cwd));
                 }
             }
-            let left: BTreeSet<&String> = folders.values().flatten().collect();
-            let missing: Vec<&PathBuf> = choice.chosen().iter().filter(|path| !path.exists()).collect();
+            let left = folders.values().flatten().collect::<BTreeSet<_>>();
+            let missing = choice.chosen().iter().filter(|path| !path.exists()).collect::<Vec<_>>();
             backup["only"] = json!({"paths":choice.chosen(),"outside":choice.outside(),"notCopied":left.len(),
                 "missing":missing});
         }
@@ -1113,7 +1113,7 @@ fn issues(env: &Env, n: &Value, claude: &Value) -> Vec<Value> {
         _ => 2,
     });
     // Checks the user muted for this project stay listed, marked, so they can be unmuted again.
-    let quiet: Vec<&str> = n["meta"]["quiet"].as_str().unwrap_or_default().split(',').map(str::trim).collect();
+    let quiet = n["meta"]["quiet"].as_str().unwrap_or_default().split(',').map(str::trim).collect::<Vec<_>>();
     for i in &mut out {
         if quiet.contains(&i["code"].as_str().unwrap_or_default()) {
             i["muted"] = json!(true);
@@ -1359,11 +1359,11 @@ pub fn archive_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
     let mut mentions = BTreeSet::new();
     let mut mentioned = 0;
     // A group's own history and that of every folder and project in it.
-    let held: Vec<&Value> = std::iter::once(n)
+    let held = std::iter::once(n)
         .chain(all_nodes(snapshot).filter(|m| {
             group && m["path"] != n["path"] && paths::within(Path::new(string(m, "path")), Path::new(string(n, "path")))
         }))
-        .collect();
+        .collect::<Vec<_>>();
     for id in held.iter().flat_map(|m| array(&m["agents"]["items"])).filter_map(Value::as_str) {
         let item = &snapshot["items"][id];
         let Some(c) = array(&snapshot["connectors"]).iter().find(|c| c["id"] == item["connector"]) else {
@@ -2024,8 +2024,8 @@ mod tests {
             "claude":{"-old-a":{"dir":"/h/.claude/projects/-old-a","path":"/p/a","gone":["/old/a"],
                 "sessions":[{"cwd":"/old/a"}],"cwds":{"/old/a":3}}},
             "items":{},"orphans":{"claude":[],"items":[]},"connectors":[]});
-        let said: BTreeMap<String, Value> =
-            proposals(&env, &snapshot).into_iter().map(|p| (string(&p, "id").to_owned(), p["say"].clone())).collect();
+        let said =
+            proposals(&env, &snapshot).into_iter().map(|p| (string(&p, "id").to_owned(), p["say"].clone())).collect::<BTreeMap<_, _>>();
         assert_eq!(
             said,
             BTreeMap::from([

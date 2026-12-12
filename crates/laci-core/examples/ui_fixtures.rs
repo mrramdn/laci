@@ -209,13 +209,13 @@ fn disks(roots: &mut Value) {
 /// The Log's ids hold the time to the millisecond and the process id. They are numbered instead, newest highest.
 /// Entries point at each other by id.
 fn log_ids(entries: &mut Value, now: &str) {
-    let entries: Vec<&mut Value> = entries.as_array_mut().into_iter().flatten().collect();
+    let entries = entries.as_array_mut().into_iter().flatten().collect::<Vec<_>>();
     let prefix = now.replace([':', '.'], "-");
-    let ids: BTreeMap<String, String> = entries
+    let ids = entries
         .iter()
         .enumerate()
         .filter_map(|(i, entry)| Some((entry["id"].as_str()?.to_owned(), format!("{prefix}-{}", entries.len() - i))))
-        .collect();
+        .collect::<BTreeMap<_, _>>();
     for entry in entries {
         for key in ["id", "undoes"] {
             if let Some(new) = entry[key].as_str().and_then(|old| ids.get(old)) {

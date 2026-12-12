@@ -92,15 +92,15 @@ pub fn work_on(env: &Env, snapshot: &Value, node: &Value, task: &Value) -> Strin
     }
     out.push('.');
     let meta = &node["meta"];
-    let facts: Vec<String> = [("priority", "priority"), ("deadline", "deadline")]
+    let facts = [("priority", "priority"), ("deadline", "deadline")]
         .iter()
         .filter(|(key, _)| !string(meta, key).is_empty())
         .map(|(key, label)| format!("{label} {}", string(meta, key)))
-        .collect();
+        .collect::<Vec<_>>();
     if !facts.is_empty() {
         out.push_str(&format!(" The project's {}.", facts.join(", ")));
     }
-    let reports: Vec<String> = array(&snapshot["reports"])
+    let reports = array(&snapshot["reports"])
         .iter()
         .filter(|r| array(&r["projects"]).iter().any(|p| p.as_str() == Some(path)))
         .take(3)
@@ -112,7 +112,7 @@ pub fn work_on(env: &Env, snapshot: &Value, node: &Value, task: &Value) -> Strin
                 paths::tilde(Path::new(string(r, "file")), &env.home)
             )
         })
-        .collect();
+        .collect::<Vec<_>>();
     if !reports.is_empty() {
         out.push_str(&format!(
             "\n\nReports from earlier sessions in this project, newest first. Read them if the to-do needs \

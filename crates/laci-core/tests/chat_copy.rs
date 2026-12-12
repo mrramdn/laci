@@ -612,10 +612,10 @@ fn later(file: &Path) {
 fn only_the_chats_of_the_chosen_projects_and_groups_are_copied() {
     let (_temp, env, _) = home();
     let [app, fe, be, demo] = group(&env);
-    let files: Vec<PathBuf> = [&app, &fe, &be, &demo, &env.home]
+    let files = [&app, &fe, &be, &demo, &env.home]
         .iter()
         .map(|folder| session(&env, folder, ID, "Fix the login page"))
-        .collect();
+        .collect::<Vec<_>>();
     let mut service = Service::new(env.clone());
     service.rescan().unwrap();
     service.request("backup/only", &json!({"only":{"paths":[&app, &fe]}})).unwrap();

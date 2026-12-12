@@ -383,7 +383,7 @@ pub(crate) fn still_busy(paths: &[PathBuf]) -> Result<Vec<Value>> {
     let mut seen = busy_in(paths)?;
     while !seen.is_empty() {
         thread::sleep(Duration::from_millis(100));
-        let lasting: Vec<Value> =
+        let lasting =
             busy_in(paths)?.into_iter().filter(|b| seen.iter().any(|s| s["pid"] == b["pid"])).collect();
         let git = |b: &Value| b["name"].as_str().is_some_and(|name| name.starts_with("git"));
         if lasting.is_empty() || !lasting.iter().all(git) || started.elapsed() >= GIT_WAIT {
@@ -724,7 +724,7 @@ impl<'a> Tx<'a> {
             return Ok(());
         };
         // Each chosen folder that moved, and those it moved to that were chosen already, which Undo leaves chosen.
-        let relocated: Vec<Value> = moved.relocated.iter().map(|(from, to)| json!([from, to])).collect();
+        let relocated = moved.relocated.iter().map(|(from, to)| json!([from, to])).collect::<Vec<_>>();
         self.log(json!({"kind":"chosen","pairs":relocated,"kept":moved.kept}))?;
         cfg["backupOnly"] = moved.only;
         crate::config::save(self.env, &cfg)
@@ -944,12 +944,12 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
             }
             "chosen" => {
                 // The projects chosen for the copy that moved go back with their folders.
-                let relocated: Vec<(PathBuf, PathBuf)> = pairs(&e["pairs"])?
+                let relocated = pairs(&e["pairs"])?
                     .into_iter()
                     .map(|(from, to)| (PathBuf::from(from), PathBuf::from(to)))
-                    .collect();
-                let kept: Vec<PathBuf> =
-                    e["kept"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect();
+                    .collect::<Vec<_>>();
+                let kept =
+                    e["kept"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect::<Vec<_>>();
                 let mut cfg = crate::config::load(env);
                 if let Some(only) = crate::copy_choice::moved_back(env, &cfg, &relocated, &kept) {
                     cfg["backupOnly"] = only;
@@ -1125,7 +1125,7 @@ fn undo_copy_move(env: &Env, id: &str, file: PathBuf, settled: &mut Option<Value
     if !same_path(&configured_copy(env)?, &to) {
         return Err("The copy of AI chats moved again after this. Undo that move first.".into());
     }
-    let going: Vec<PathBuf> = movable(&to).into_iter().map(|name| to.join(name)).collect();
+    let going = movable(&to).into_iter().map(|name| to.join(name)).collect::<Vec<_>>();
     for there in &going {
         let back = from.join(there.file_name().unwrap_or_default());
         if exists(&back) {
@@ -1277,7 +1277,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             crate::scan::check_archive_destination(env, &dest)?;
         }
         // Which history belongs to the folder is asked while it is still there.
-        let claude: Vec<(&Value, &Path, PathBuf)> = snap["claude"]
+        let claude = snap["claude"]
             .as_object()
             .into_iter()
             .flatten()
@@ -1285,9 +1285,9 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
                 let old = Path::new(c["path"].as_str()?);
                 Some((c, old, relocate(&src, &dest, old)?))
             })
-            .collect();
+            .collect::<Vec<_>>();
         // So is whether a tool's log file is kept inside the folder.
-        let items: Vec<(&Value, String, Option<PathBuf>)> = snap["items"]
+        let items = snap["items"]
             .as_object()
             .into_iter()
             .flatten()
@@ -1298,7 +1298,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
                 let inside = item["file"].as_str().and_then(|file| below(&src, &paths::expand(file.trim(), &env.home)));
                 Some((item, newcwd, inside))
             })
-            .collect();
+            .collect::<Vec<_>>();
         if join {
             // Asked again under the lock: something may have come into that folder since the plan.
             crate::scan::joining(env, &src, &dest)?;
@@ -1751,7 +1751,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
         // Asked under the lock, so a move of the copy can't come in between. A copy whose drive isn't connected
         // keeps its copies of them, and one never made has none. Part of it can still be where a move that stopped
         // left it.
-        let copies: Vec<PathBuf> = crate::backup::dirs(env).into_iter().filter(|dir| dir.is_dir()).collect();
+        let copies = crate::backup::dirs(env).into_iter().filter(|dir| dir.is_dir()).collect::<Vec<_>>();
         let roots =
             Value::Array(copies.iter().map(|dir| crate::backup::journal_root(dir)).collect::<Result<Vec<_>>>()?);
         for (connector, claude, store, relative, _) in &plan {
@@ -2327,8 +2327,8 @@ mod tests {
         }
         let error = move_across(&env, &src, &dest).unwrap_err();
         let parent = env.home.join("project");
-        let left: Vec<PathBuf> =
-            names(&parent).iter().filter(|n| n.starts_with(".laci-move-")).map(|n| parent.join(n)).collect();
+        let left =
+            names(&parent).iter().filter(|n| n.starts_with(".laci-move-")).map(|n| parent.join(n)).collect::<Vec<_>>();
         // So the temporary folder can go.
         for dir in left.iter().map(|aside| aside.join("locked")).chain([locked.clone(), dest.join("locked")]) {
             if dir.exists() {

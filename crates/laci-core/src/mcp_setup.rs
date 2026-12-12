@@ -121,8 +121,8 @@ pub fn status(env: &Env, provider: &Provider) -> Value {
         "installed":located(&provider.command).is_some(),"command":provider.command,
     });
     if let Some(entry) = &found {
-        let args: Vec<String> =
-            entry["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect();
+        let args =
+            entry["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect::<Vec<_>>();
         status["current"] = json!(typed(entry["command"].as_str().unwrap_or("?"), &args));
     }
     // What sets Laci up by hand is left out while its program won't stay ([`Env::fleeting`]): `apply` refuses it too.

@@ -270,7 +270,7 @@ pub fn git_info(dir: &Path) -> Option<Value> {
 /// several names and addresses: identities that share an address are one person, and so is a GitHub
 /// `noreply` address whose account name is a name another identity uses.
 fn people(shortlog: &str) -> usize {
-    let identities: Vec<(String, String)> = shortlog
+    let identities = shortlog
         .lines()
         .filter_map(|line| {
             let identity = line.split_once('\t').map_or(line, |(_, rest)| rest).trim();
@@ -280,7 +280,7 @@ fn people(shortlog: &str) -> usize {
             };
             (!name.is_empty() || !email.is_empty()).then(|| (name.to_lowercase(), email.to_lowercase()))
         })
-        .collect();
+        .collect::<Vec<_>>();
     let account = |email: &str| {
         let user = email.strip_suffix("@users.noreply.github.com")?;
         Some(user.rsplit_once('+').map_or(user, |(_, login)| login).to_string())

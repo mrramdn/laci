@@ -142,7 +142,7 @@ fn check(dir: &Path) -> Result<String> {
     // Read live refs, without fetching or trusting potentially stale remote-tracking refs.
     let advertised = git(dir, &["ls-remote", "--heads", "--tags", "--", remote])
         .map_err(|error| format!("Could not verify the remote. Nothing was removed. {error}"))?;
-    let remote_ids: BTreeSet<&str> = advertised.lines().filter_map(|l| l.split_once('\t').map(|p| p.0)).collect();
+    let remote_ids = advertised.lines().filter_map(|l| l.split_once('\t').map(|p| p.0)).collect::<BTreeSet<_>>();
     // A remote can take seconds to answer; reject local work created during that wait.
     let head = local_head(dir)?;
     if let Some(local) = local_remote {
@@ -199,17 +199,17 @@ fn unbacked(dir: &Path) -> Result<Value> {
     let listed = Repo::at(dir)
         .run_bytes(&args, Duration::from_secs(15))
         .map_err(|error| format!("Could not list the ignored files. {error}"))?;
-    let local: Vec<String> = crate::git::names(&listed)
+    let local = crate::git::names(&listed)
         .filter(|name| {
             let (path, _) = crate::git::text(name);
-            let parts: Vec<&str> = path.trim_end_matches('/').split('/').collect();
+            let parts = path.trim_end_matches('/').split('/').collect::<Vec<_>>();
             !parts.iter().any(|part| files::HEAVY.contains(part))
                 && !parts.last().is_some_and(|name| clutter(name))
                 // Git also names a folder whose contents are all ignored, such as one with only a site's build output.
                 && (!path.ends_with('/') || holds_work(&crate::git::path(dir, name)))
         })
         .map(|name| crate::git::text(name).0)
-        .collect();
+        .collect::<Vec<_>>();
     Ok(json!({"files":local.iter().take(SHOWN).collect::<Vec<_>>(),"more":local.len().saturating_sub(SHOWN)}))
 }
 

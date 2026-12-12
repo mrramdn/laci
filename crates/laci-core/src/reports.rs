@@ -291,11 +291,11 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
         .or_else(|| name_date(name))
         .unwrap_or_else(|| local_day(modified));
     let mut seen = BTreeSet::new();
-    let sessions: Vec<String> = UUID
+    let sessions = UUID
         .find_iter(&session_field)
         .map(|m| m.as_str().to_ascii_lowercase())
         .filter(|id| seen.insert(id.clone()))
-        .collect();
+        .collect::<Vec<_>>();
     let title = title.filter(|t| !t.is_empty()).map(|t| clip(&t, 200)).unwrap_or_else(|| title_from(name));
     let mut facts = json!({
         "title": title,
@@ -380,10 +380,10 @@ pub fn close_item(
     let text = files::text_nofollow(&file, MAX_BYTES)
         .ok_or("That report can't be read: it is gone, over 2 MB, or not UTF-8 text")?;
     let facts = parse(id, &text, "");
-    let all: Vec<String> =
-        facts["items"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    let all =
+        facts["items"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
     let closed = closed_items(env)?;
-    let pool: Vec<&String> = all.iter().filter(|i| closed[id][item_key(i)].is_object() == (state == "open")).collect();
+    let pool = all.iter().filter(|i| closed[id][item_key(i)].is_object() == (state == "open")).collect::<Vec<_>>();
     let chosen = match item {
         ItemName::Exact(exact) => match pool.iter().find(|i| i.as_str() == exact) {
             Some(found) => *found,
@@ -398,12 +398,12 @@ pub fn close_item(
             Ok(0) => return Err("Items are numbered from 1".into()),
             Ok(n) => *pool.get(n - 1).ok_or("No item has that number")?,
             _ => {
-                let words: Vec<String> = item.split_whitespace().map(str::to_lowercase).collect();
+                let words = item.split_whitespace().map(str::to_lowercase).collect::<Vec<_>>();
                 if words.is_empty() {
                     return Err("Name the item by its number or by words from it".into());
                 }
-                let matches: Vec<&&String> =
-                    pool.iter().filter(|i| words.iter().all(|w| i.to_lowercase().contains(w))).collect();
+                let matches =
+                    pool.iter().filter(|i| words.iter().all(|w| i.to_lowercase().contains(w))).collect::<Vec<_>>();
                 match matches.as_slice() {
                     [one] => **one,
                     [] => {
@@ -473,12 +473,12 @@ fn title_from(name: &str) -> String {
 }
 
 fn first_paragraph(lines: &[&str]) -> String {
-    let text: Vec<String> = lines
+    let text = lines
         .iter()
         .skip_while(|l| l.trim().is_empty())
         .take_while(|l| !l.trim().is_empty())
         .map(|l| BULLET.captures(l).map_or_else(|| l.trim().to_owned(), |b| b[2].trim().to_owned()))
-        .collect();
+        .collect::<Vec<_>>();
     readers::strip_md(&text.join(" "))
 }
 
@@ -614,17 +614,17 @@ impl Linker {
     /// it, and the rest are about the one project the report's sessions worked in. Where they worked in none or in
     /// several, an item that names no project is about none of them.
     fn items_by_project(&self, env: &Env, facts: &Value, projects: &[String], items: &[String]) -> Value {
-        let worked: Vec<&String> = {
+        let worked = {
             let worked = self.worked_in(env, facts);
-            projects.iter().filter(|p| worked.contains(*p)).collect()
+            projects.iter().filter(|p| worked.contains(*p)).collect::<Vec<_>>()
         };
         let mut by: serde_json::Map<String, Value> =
             projects.iter().map(|p| (p.clone(), json!({"open":[],"openCount":0}))).collect();
         for item in items {
-            let named: Vec<&String> = projects
+            let named = projects
                 .iter()
                 .filter(|p| Path::new(p).file_name().is_some_and(|name| names(item, &name.to_string_lossy())))
-                .collect();
+                .collect::<Vec<_>>();
             let about = if !named.is_empty() {
                 named
             } else if worked.len() == 1 {
@@ -696,8 +696,8 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
                 return None;
             }
             let listed = if facts["items"].is_array() { &facts["items"] } else { &facts["open"] };
-            let items: Vec<String> =
-                listed.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            let items =
+                listed.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
             let (open, done) = still_open(&items, &closed[c.name.as_str()]);
             let projects = linker.link(env, &facts);
             // Which project each item is about, so a project shows only its own.
@@ -797,8 +797,8 @@ fn search_until(env: &Env, snapshot: &Value, ids: &[&str], query: &str, limit: u
         return Err("Search for 1 to 200 characters".into());
     }
     let pattern = |text: &str| RegexBuilder::new(text).case_insensitive(true).build().map_err(|e| e.to_string());
-    let terms: Vec<&str> = query.split_whitespace().take(12).collect();
-    let words: Vec<Regex> = terms.iter().map(|w| pattern(&regex::escape(w))).collect::<Result<_>>()?;
+    let terms = query.split_whitespace().take(12).collect::<Vec<_>>();
+    let words = terms.iter().map(|w| pattern(&regex::escape(w))).collect::<Result<Vec<_>>>()?;
     // The snippet shows the words together where they are, else the most telling one.
     let phrase = pattern(&terms.iter().map(|w| regex::escape(w)).collect::<Vec<_>>().join(r"\s+"))?;
     let longest = terms.iter().enumerate().max_by_key(|(_, w)| w.chars().count()).map_or(0, |(i, _)| i);
@@ -861,8 +861,8 @@ pub fn request(env: &Env, snapshot: &Value, apps: &Value, name: &str, body: &Val
     match name {
         "reports/read" => read(env, snapshot, text("id")),
         "reports/search" => {
-            let ids: Vec<&str> =
-                snapshot["reports"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect();
+            let ids =
+                snapshot["reports"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect::<Vec<_>>();
             search(env, snapshot, &ids, text("query"), 100).map(Value::from)
         }
         "reports/open" => open(env, snapshot, apps, text("what"), text("id")),
@@ -906,7 +906,7 @@ pub fn list(
     let mut snippets: HashMap<String, Value> = HashMap::new();
     let mut partial = false;
     if let Some(query) = query {
-        let ids: Vec<&str> = reports.iter().filter_map(|r| r["id"].as_str()).collect();
+        let ids = reports.iter().filter_map(|r| r["id"].as_str()).collect::<Vec<_>>();
         // Every match, so the total is right on every page, unless the search runs out of its time or size budget.
         let (hits, stopped) = search_until(env, snapshot, &ids, query, ids.len())?;
         partial = stopped;
@@ -917,7 +917,7 @@ pub fn list(
     }
     let total = reports.len();
     let more = partial || total > offset.saturating_add(limit);
-    let out: Vec<Value> = reports
+    let out = reports
         .into_iter()
         .skip(offset)
         .take(limit)
@@ -935,7 +935,7 @@ pub fn list(
             }
             out
         })
-        .collect();
+        .collect::<Vec<_>>();
     let mut answer =
         json!({"folder":{"path":dir["path"],"total":dir["total"]},"reports":out,"total":total,"more":more});
     if partial {

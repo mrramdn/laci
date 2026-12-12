@@ -983,10 +983,10 @@ impl Service {
             "clean" => {
                 let snap = self.snapshot()?;
                 let node = self.node(id)?;
-                let parts: Vec<Value> = array(&node["size"]["parts"])
+                let parts= array(&node["size"]["parts"])
                     .iter()
                     .map(|p| json!(std::path::Path::new(string(&node, "path")).join(string(p, "path"))))
-                    .collect();
+                    .collect::<Vec<_>>();
                 if parts.is_empty() {
                     return Err("Nothing to clean in this project".into());
                 }
@@ -1025,12 +1025,12 @@ impl Service {
             }
             "session/delete" => {
                 let snap = self.snapshot()?;
-                let files: Vec<String> = b["files"]
+                let files = b["files"]
                     .as_array()
                     .ok_or("Choose the sessions to delete")?
                     .iter()
                     .map(|f| f.as_str().map(str::to_owned).ok_or("Invalid session"))
-                    .collect::<std::result::Result<_, _>>()?;
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
                 let journal = ops::delete_sessions(&self.env, &snap, &files)?;
                 self.journaled(journal, None, by)
             }

@@ -337,12 +337,12 @@ pub struct Packing {
 /// packed file is checked byte for byte before the plain one goes. One that can't be packed stays as it is, and
 /// laci.log says why: the run goes on. Says what it packed.
 pub(crate) fn convert(env: &Env, root: &Path) -> Packing {
-    let plain: Vec<PathBuf> = connector_dirs(env, root)
+    let plain = connector_dirs(env, root)
         .iter()
         .flat_map(|dir| kept_files(dir.as_path()))
         .map(walkdir::DirEntry::into_path)
         .filter(|path| path.extension().is_some_and(|ext| KINDS.iter().any(|kind| ext == *kind)))
-        .collect();
+        .collect::<Vec<_>>();
     let mut packing = Packing::default();
     for file in plain {
         match convert_one(&file, &packed(&file)) {

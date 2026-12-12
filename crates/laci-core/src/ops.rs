@@ -823,8 +823,8 @@ fn validate_entries(env: &Env, entries: &[Value]) -> Result<()> {
         let required: &[&str] = match e["kind"].as_str() {
             Some("move") => &["from", "to"],
             Some("rewrite") => &["path", "backup"],
-            Some("file") if e["existed"].as_bool() == Some(true) => &["path", "backup"],
-            Some("file") if e["existed"].as_bool() == Some(false) => &["path"],
+            Some("file") if matches!(e["existed"].as_bool(), Some(true)) => &["path", "backup"],
+            Some("file") if matches!(e["existed"].as_bool(), Some(false)) => &["path"],
             Some("mkdir" | "rmdir" | "trash" | "cleared") => &["path"],
             Some("unlink") => &["path", "target"],
             Some("chosen") if e["pairs"].is_array() => &[],
@@ -926,7 +926,7 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
             }
             "file" => {
                 let dest = journal_path(env, e, "path")?;
-                if e["existed"].as_bool() == Some(true) {
+                if matches!(e["existed"].as_bool(), Some(true)) {
                     restore(&journal_path(env, e, "backup")?, &dest)?;
                 } else if exists(&dest) {
                     if !dest.is_file() {
@@ -1395,7 +1395,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             // A place outside the scan locations is added to them, so the project stays in view.
             tx.remember_archive(&dest)?;
         }
-        if opts["trashHeavy"].as_bool() == Some(true) {
+        if matches!(opts["trashHeavy"].as_bool(), Some(true)) {
             for part in node["size"]["parts"].as_array().into_iter().flatten() {
                 let raw = part["path"].as_str().ok_or("Invalid heavy folder")?;
                 if !stays_below(Path::new(raw)) {

@@ -197,7 +197,7 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
     let mut lines: Vec<&str> = text.lines().collect();
     // A front matter block is metadata, never the title or a header field.
     let meta = readers::parse_meta(&text);
-    if lines.first() == Some(&"---")
+    if matches!(lines.first(), Some(&"---"))
         && let Some(end) = lines.iter().skip(1).position(|l| l.trim_end() == "---")
     {
         lines.drain(..end + 2);

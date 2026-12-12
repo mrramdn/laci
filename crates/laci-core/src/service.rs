@@ -556,7 +556,7 @@ impl Service {
             .collect::<Vec<_>>();
         let occurrence = known
             .iter()
-            .position(|task| line > 0 && task["line"].as_u64() == Some(line as u64))
+            .position(|task| line > 0 && task["line"].as_u64() == Some(line as _))
             .or_else(|| (known.len() == 1).then_some(0))
             .ok_or("Couldn't identify that checkbox. Rescan and try again.")?;
         sidecar::checkbox_occurrence(path, text, occurrence, known.len())

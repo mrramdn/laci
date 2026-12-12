@@ -46,7 +46,7 @@ fn an_agent_started_for_a_demo_home_gets_it_as_home() {
     use laci_core::{launch, mcp_setup, providers};
     use serde_json::json;
     const TEST: &str = "an_agent_started_for_a_demo_home_gets_it_as_home";
-    if support::role().as_deref() == Some("agents") {
+    if matches!(support::role().as_deref(), Some("agents")) {
         let home = PathBuf::from(std::env::var_os("LACI_TEST_HOME").unwrap());
         let mut env = Env::for_home(home.clone());
         // MCP registration needs Laci's own program.
@@ -105,7 +105,7 @@ fn an_agent_started_for_a_demo_home_gets_it_as_home() {
 #[test]
 fn every_git_call_switches_hooks_off() {
     const TEST: &str = "every_git_call_switches_hooks_off";
-    if support::role().as_deref() == Some("scan") {
+    if matches!(support::role().as_deref(), Some("scan")) {
         let repo = PathBuf::from(std::env::var_os("LACI_TEST_REPO").unwrap());
         assert!(laci_core::readers::git_info(&repo).is_some());
         return;
@@ -137,7 +137,7 @@ fn every_git_call_switches_hooks_off() {
         let event: Value = serde_json::from_str(line).unwrap();
         let argv = event["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
         // Laci's own calls, not a Git that Git started.
-        if event["event"] != "start" || argv.get(1) != Some(&"--no-pager") {
+        if event["event"] != "start" || !matches!(argv.get(1), Some(&"--no-pager")) {
             continue;
         }
         let settings = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect::<Vec<_>>();
@@ -154,7 +154,7 @@ fn every_git_call_switches_hooks_off() {
 #[test]
 fn the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing() {
     const TEST: &str = "the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing";
-    if support::role().as_deref() == Some("create") {
+    if matches!(support::role().as_deref(), Some("create")) {
         let home = PathBuf::from(std::env::var_os("LACI_TEST_HOME").unwrap());
         let request = serde_json::json!({"parent":home,"name":"made","from":"empty","remote":"none"});
         laci_core::create::create_project(&Env::for_home(home), &request).unwrap();
@@ -180,7 +180,7 @@ fn the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing() {
     for start in events.iter().filter(|event| event["event"] == "start") {
         let argv = start["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
         // Laci's own calls, not a Git that Git started.
-        if argv.get(1) != Some(&"--no-pager") {
+        if !matches!(argv.get(1), Some(&"--no-pager")) {
             continue;
         }
         let settings = argv.windows(2).filter(|pair| pair[0] == "-c").map(|pair| pair[1]).collect::<Vec<_>>();
@@ -215,7 +215,7 @@ fn the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing() {
 #[test]
 fn a_new_projects_first_push_uploads_its_git_lfs_files() {
     const TEST: &str = "a_new_projects_first_push_uploads_its_git_lfs_files";
-    if support::role().as_deref() == Some("lfs") {
+    if matches!(support::role().as_deref(), Some("lfs")) {
         let home = PathBuf::from(std::env::var_os("LACI_TEST_HOME").unwrap());
         let env = Env::for_home(home.clone());
         let template = home.join("template");
@@ -274,7 +274,7 @@ fn a_new_projects_first_push_uploads_its_git_lfs_files() {
 #[test]
 fn the_git_that_github_cli_runs_for_a_new_project_asks_nothing() {
     const TEST: &str = "the_git_that_github_cli_runs_for_a_new_project_asks_nothing";
-    if support::role().as_deref() == Some("github") {
+    if matches!(support::role().as_deref(), Some("github")) {
         let home = PathBuf::from(std::env::var_os("LACI_TEST_HOME").unwrap());
         let request = serde_json::json!({"parent":home,"name":"made","from":"empty","remote":"github"});
         laci_core::create::create_project(&Env::for_home(home), &request).unwrap();
@@ -309,7 +309,7 @@ fn the_first_run_knows_whether_git_runs() {
     const TEST: &str = "the_first_run_knows_whether_git_runs";
     let home = tempfile::tempdir().unwrap();
     let info = Service::new(Env::for_home(home.path().to_owned())).setup_info().unwrap();
-    if support::role().as_deref() == Some("no-git") {
+    if matches!(support::role().as_deref(), Some("no-git")) {
         assert_eq!(info["git"], false);
         return;
     }

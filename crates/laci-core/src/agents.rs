@@ -611,7 +611,7 @@ impl Pass {
                 Err(_) => return false,
                 Ok(_) => {}
             }
-            let finished = line.last() == Some(&b'\n');
+            let finished = matches!(line.last(), Some(&b'\n'));
             let value = serde_json::from_slice::<Value>(&line).ok().filter(Value::is_object);
             // A half-written last line is read again once its writer finishes it.
             if !finished && value.is_none() {

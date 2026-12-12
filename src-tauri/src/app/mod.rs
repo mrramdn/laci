@@ -191,7 +191,7 @@ impl AppState {
         use tauri_plugin_dialog::DialogExt;
         // The dialog runs on the main thread while this thread waits for it. Requests arrive on a blocking worker
         // (see `request`); waiting on the main thread itself would freeze the app.
-        if thread::current().name() == Some("main") {
+        if matches!(thread::current().name(), Some("main")) {
             return Err("The folder picker can't open from the main thread".into());
         }
         let home = self.engine.lock().map_err(|e| e.to_string())?.service.env.home.clone();
@@ -629,7 +629,7 @@ pub fn run(env: Env) -> Result<()> {
                 .visible(false)
                 .initialization_script(script)
                 .build()?;
-            let light = theme == "light" || (theme.is_empty() && window.theme().ok() == Some(tauri::Theme::Light));
+            let light = theme == "light" || (theme.is_empty() && matches!(window.theme().ok(), Some(tauri::Theme::Light)));
             window.set_background_color(Some(background(design, light)))?;
             window.show()?;
             let weak = Arc::downgrade(&state);

@@ -315,7 +315,7 @@ pub(crate) fn restore_check(
     let line = context.raw.strip_suffix('\n').unwrap_or(&context.raw);
     let valid = !line.contains('\n')
         && source.is_char_boundary(context.offset)
-        && (context.offset == 0 || source.as_bytes().get(context.offset - 1) == Some(&b'\n'))
+        && (context.offset == 0 || matches!(source.as_bytes().get(context.offset - 1), Some(&b'\n')))
         && (context.raw.ends_with('\n') || context.offset == source.len())
         && CHECKBOX_REGEX.captures(line).is_some_and(|captures| {
             readers::strip_md(&captures[4]) == text && captures[2].eq_ignore_ascii_case("x") == done
@@ -366,7 +366,7 @@ pub(crate) fn delete_check_with_context(file: &Path, line: usize, text: &str) ->
     let at = locate(&lines, line, text)?;
     let offset: usize = lines[..at].iter().map(|line| line.len() + 1).sum();
     let mut end = offset + lines[at].len();
-    if src.as_bytes().get(end) == Some(&b'\n') {
+    if matches!(src.as_bytes().get(end), Some(&b'\n')) {
         end += 1;
     }
     let remaining = format!("{}{}", &src[..offset], &src[end..]);

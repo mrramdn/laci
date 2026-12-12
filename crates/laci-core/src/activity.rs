@@ -289,7 +289,7 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
                         if dir.is_null() {
                             c.as_object_mut().unwrap().remove(key);
                         } else {
-                            c[key] = if dir.as_str() == Some("") {
+                            c[key] = if matches!(dir.as_str(), Some("")) {
                                 json!("")
                             } else {
                                 config::restore_roots(env, &json!([dir]))?[0].clone()

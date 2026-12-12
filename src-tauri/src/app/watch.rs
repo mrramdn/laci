@@ -68,7 +68,7 @@ fn copy_folder(snapshot: &Value) -> Option<&Path> {
 fn copy_watches(env: &Env, copy: &Path) -> Vec<PathBuf> {
     use std::os::unix::fs::MetadataExt;
     let mut out = vec![];
-    let device = |path: &Path| std::fs::metadata(path).ok().filter(|meta| meta.is_dir()).map(|meta| meta.dev());
+    let device = |path: &Path| std::fs::metadata(path).ok().filter(std::fs::Metadata::is_dir).map(|meta| meta.dev());
     let mut top = copy.to_path_buf();
     if let Some(dev) = device(copy) {
         out.push(copy.to_path_buf());

@@ -4,7 +4,7 @@ use laci_core::{
     paths, platform, scan,
     service::{Service, array, string},
 };
-use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::*, service::RequestContext};
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::{ServerConfig, ServerCapabilities, Implementation, PaginatedRequestParams, ListPromptsResult, GetPromptRequestParams, GetPromptResponse, GetPromptResult, PromptMessage, Role, ListToolsResult, Tool, CallToolRequestParams, CallToolResponse, ConstString, CallToolResult, ContentBlock, Prompt, PromptArgument, ToolAnnotations}, service::RequestContext};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, LazyLock, Mutex},
@@ -109,7 +109,7 @@ impl ServerHandler for Mcp {
 pub fn run(env: Env) -> Result<(), String> {
     let mut engine = Service::new(env);
     engine.current = None;
-    let server = Mcp { engine: Arc::new(Mutex::new((engine, Instant::now() - Duration::from_secs(61)))) };
+    let server = Mcp { engine: Arc::new(Mutex::new((engine, Instant::now().checked_sub(Duration::from_secs(61)).unwrap()))) };
     tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(async {
         let service = server.serve(rmcp::transport::stdio()).await.map_err(|e| e.to_string())?;
         service.waiting().await.map_err(|e| e.to_string())?;
@@ -523,21 +523,18 @@ fn call(service: &mut Service, name: &str, args: &Value) -> Result<Value, String
             let words = string(args, "report").to_lowercase();
             let reports = array(&s["reports"]);
             let exact = reports.iter().find(|r| r["id"] == string(args, "report"));
-            let report = match exact {
-                Some(r) => r.clone(),
-                None => {
-                    let found: Vec<_> = reports
-                        .iter()
-                        .filter(|r| {
-                            let hay = format!("{} {}", string(r, "id"), string(r, "title")).to_lowercase();
-                            !words.trim().is_empty() && words.split_whitespace().all(|w| hay.contains(w))
-                        })
-                        .collect();
-                    match found.as_slice() {
-                        [one] => (*one).clone(),
-                        [] => return Err("No report matches. Use list_reports to find its id.".into()),
-                        _ => return Err("More than one report matches; use its id (the file name)".into()),
-                    }
+            let report = if let Some(r) = exact { r.clone() } else {
+                let found: Vec<_> = reports
+                    .iter()
+                    .filter(|r| {
+                        let hay = format!("{} {}", string(r, "id"), string(r, "title")).to_lowercase();
+                        !words.trim().is_empty() && words.split_whitespace().all(|w| hay.contains(w))
+                    })
+                    .collect();
+                match found.as_slice() {
+                    [one] => (*one).clone(),
+                    [] => return Err("No report matches. Use list_reports to find its id.".into()),
+                    _ => return Err("More than one report matches; use its id (the file name)".into()),
                 }
             };
             let state = if string(args, "state").is_empty() { "done" } else { string(args, "state") };

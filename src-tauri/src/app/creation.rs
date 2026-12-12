@@ -129,8 +129,7 @@ impl Creations {
             .map_err(|e| e.to_string())?
             .iter()
             .find(|j| j.state["acknowledged"] != true)
-            .map(|j| j.state.clone())
-            .unwrap_or(Value::Null))
+            .map_or(Value::Null, |j| j.state.clone()))
     }
     pub fn acknowledge(&self, id: &str) -> Result<Value> {
         let mut jobs = self.jobs.lock().map_err(|e| e.to_string())?;

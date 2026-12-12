@@ -137,9 +137,9 @@ impl Terminals {
             }
         });
         let state = self.clone();
-        let exiting = id.clone();
+        let exiting = id;
         thread::spawn(move || {
-            let code = child.wait().map(|s| s.exit_code()).unwrap_or(1);
+            let code = child.wait().map_or(1, |s| s.exit_code());
             if let Ok(mut tabs) = state.tabs.lock()
                 && let Some(t) = tabs.get_mut(&exiting)
             {

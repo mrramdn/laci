@@ -40,7 +40,7 @@ impl Running<'_> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         if let Some(lock) = self.0 {
-            let mut engine = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut engine = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             engine.end_long(self.1);
         }
     }
@@ -69,7 +69,7 @@ impl AppState {
         let _ = self.handle.emit("laci", v);
     }
     fn status(&self) -> Value {
-        let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        let engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         // How far a running scan has come: the window shows it while the first scan runs.
         json!({"type":"status","busy":self.queue.busy(),"revision":engine.revision,"historyPending":engine.history_pending,"progress":engine.service.env.progress.to_json()})
     }
@@ -87,7 +87,7 @@ impl AppState {
     }
     fn refresh(&self, work: Work) {
         let started = Instant::now();
-        let prepared = self.engine.lock().unwrap_or_else(|e| e.into_inner()).prepare(work.refresh.clone());
+        let prepared = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).prepare(work.refresh.clone());
         self.notice(self.status());
         let config_before = config::load(&prepared.env);
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prepared.read()))
@@ -127,7 +127,7 @@ impl AppState {
         }
         let config_ms = config_started.elapsed().as_millis();
         let revision = {
-            let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+            let mut engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if !engine.install(&prepared, snapshot.clone()) {
                 self.queue.retry(work, prepared.refresh);
                 return;
@@ -265,14 +265,14 @@ impl AppState {
                         laci_core::activity::record(&record_env, json!({"by":"app","title":format!("Created {project_name}"),"say":{"form":"created","name":project_name},"path":value["path"],"detail":value["warnings"]}));
                     }
                     if let Some(state) = weak.upgrade() {
-                        state.engine.lock().unwrap_or_else(|e| e.into_inner()).finish_creation(result);
+                        state.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).finish_creation(result);
                         state.queue.request(Refresh::full());
                         state.notice(json!({"type":"log"}));
                         state.notice(state.status());
                     }
                 });
                 if let Err(error) = &started {
-                    self.engine.lock().unwrap_or_else(|e| e.into_inner()).finish_creation(&mut Err(error.clone()));
+                    self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).finish_creation(&mut Err(error.clone()));
                     self.queue.request(Refresh::full());
                     self.notice(self.status());
                 }
@@ -384,7 +384,7 @@ impl AppState {
         };
         let running = Running(Some(&self.engine), name);
         let result = laci_core::service::long_action(&env, &snapshot, name, body, "app");
-        let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        let mut engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         running.end(&mut engine);
         let mut outcome = match result {
             Ok(outcome) => outcome,
@@ -406,7 +406,7 @@ impl AppState {
         Ok(outcome.value)
     }
     fn read_agents_soon(self: &Arc<Self>) {
-        let mut read = self.agents_read.lock().unwrap_or_else(|e| e.into_inner());
+        let mut read = self.agents_read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         match read.0 {
             Some(at) if now < at + AGENT_SETTLE => {
@@ -417,7 +417,7 @@ impl AppState {
                     thread::spawn(move || {
                         thread::sleep(wait);
                         if let Some(state) = weak.upgrade() {
-                            *state.agents_read.lock().unwrap_or_else(|e| e.into_inner()) =
+                            *state.agents_read.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
                                 (Some(Instant::now()), false);
                             state.queue.request(Refresh::agents());
                         }
@@ -432,7 +432,7 @@ impl AppState {
     }
     fn changed(self: &Arc<Self>, changed: Changes) {
         let (env, snapshot) = {
-            let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+            let engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             (engine.service.env.clone(), engine.service.current.clone())
         };
         let Some(snapshot) = snapshot else {

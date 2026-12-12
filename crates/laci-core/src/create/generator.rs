@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-static VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$").unwrap());
+static VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.+-]{0,79}$").unwrap());
 
 pub fn recipes(env: &Env) -> Vec<Value> {
     let mut recipes = vec![
@@ -94,7 +94,7 @@ pub fn plan(env: &Env, r: &Value) -> Result<Plan> {
     let id = r["recipe"].as_str().unwrap_or("vite");
     let recipe = recipes(env).into_iter().find(|v| v["id"] == id).ok_or("Unknown generator recipe")?;
     let name = r["name"].as_str().unwrap_or("my-app");
-    if !regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").unwrap().is_match(name) {
+    if !regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap().is_match(name) {
         return Err("Choose a valid project name for the preview".into());
     }
     let template = r["generatorTemplate"].as_str().unwrap_or("react-ts");

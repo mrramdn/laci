@@ -13,13 +13,13 @@ use std::{fs, path::Path, sync::LazyLock};
 static APP_NAME: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[\w.+-]{1,40}$").expect("app name pattern"));
 static EXTENSION: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^\.[A-Za-z0-9]{1,10}$").expect("extension pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^\.[A-Za-z\d]{1,10}$").expect("extension pattern"));
 static JSON_FIELD: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[A-Za-z_][\w.-]{0,40}$").expect("JSON field pattern"));
 static CONNECTOR_SLUG: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"[^a-z0-9]+").expect("connector slug pattern"));
+    LazyLock::new(|| regex::Regex::new(r"[^a-z\d]+").expect("connector slug pattern"));
 static CONNECTOR_ID: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^custom-[a-z0-9][a-z0-9-]*$").expect("connector ID pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^custom-[a-z\d][a-z\d-]*$").expect("connector ID pattern"));
 
 pub fn load(env: &Env) -> Value {
     let file = env.config_dir.join("config.json");

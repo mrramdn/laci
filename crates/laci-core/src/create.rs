@@ -89,7 +89,7 @@ pub fn create_with_progress(env: &Env, request: &Value, cancel: &AtomicBool, pro
 }
 fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value> {
     let name = r["name"].as_str().unwrap_or_default().trim();
-    if !regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").unwrap().is_match(name) {
+    if !regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap().is_match(name) {
         return Err("Name: letters, numbers, dots, dashes or underscores, no spaces".into());
     }
     let parent = paths::workspace_path(r["parent"].as_str().ok_or("Pick a location")?, env)?;

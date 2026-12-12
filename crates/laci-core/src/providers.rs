@@ -258,9 +258,9 @@ static COMMAND: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[\w.+-]{1,40}$").expect("command pattern"));
 static MARK: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\{[A-Za-z]+\}").expect("mark pattern"));
 static MODEL: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$").expect("model pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.:/@-]{0,199}$").expect("model pattern"));
 static EFFORT: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^[a-z0-9][a-z0-9_-]{0,29}$").expect("effort pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^[a-z\d][a-z\d_-]{0,29}$").expect("effort pattern"));
 static KEY: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[A-Za-z_][\w-]{0,40}(\.[A-Za-z_][\w-]{0,40}){0,3}$").expect("key pattern"));
 

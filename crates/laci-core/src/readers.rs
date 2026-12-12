@@ -213,7 +213,7 @@ pub fn git_info(dir: &Path) -> Option<Value> {
             continue;
         }
         let url = re!(r"^(https?://)[^@/]+@").replace(cols[1], "$1").into_owned();
-        let web = if let Some(ssh) = re!(r"^(?:ssh://)?git@([^:/]+)(?::[0-9]+)?[:/](.+)$").captures(&url) {
+        let web = if let Some(ssh) = re!(r"^(?:ssh://)?git@([^:/]+)(?::\d+)?[:/](.+)$").captures(&url) {
             format!("https://{}/{}", &ssh[1], ssh[2].trim_end_matches('/').trim_end_matches(".git"))
         } else if url.starts_with("https://") || url.starts_with("http://") {
             url.trim_end_matches('/').trim_end_matches(".git").into()
@@ -661,7 +661,7 @@ fn stack(dir: &Path) -> Value {
     }
     let env = files::text(&dir.join(".env.example")).unwrap_or_default();
     let env: Vec<_> =
-        re!(r"(?m)^\s*([A-Z][A-Z0-9_]+)\s*=").captures_iter(&env).map(|c| c[1].to_owned()).take(40).collect();
+        re!(r"(?m)^\s*([A-Z][A-Z\d_]+)\s*=").captures_iter(&env).map(|c| c[1].to_owned()).take(40).collect();
     let deploy: Vec<_> = [
         ("vercel.json", "Vercel"),
         ("netlify.toml", "Netlify"),

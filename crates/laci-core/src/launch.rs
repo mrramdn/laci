@@ -259,7 +259,7 @@ fn discover(env: &Env, provider: &str, refresh: bool) -> Result<Value> {
     if !refresh
         && let Ok(cache) = CAPABILITIES.lock()
         && let Some((at, value)) = cache.get(&key)
-        && at.elapsed() < Duration::from_secs(300)
+        && at.elapsed() < Duration::from_mins(5)
     {
         return Ok(value.clone());
     }

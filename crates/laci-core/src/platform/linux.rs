@@ -107,7 +107,7 @@ fn idle_at(proc: &Path, sources: &[PathBuf]) -> Result<()> {
 }
 
 pub fn trash(path: &Path) -> Result<()> {
-    crate::process::run("gio", &["trash", "--", &path.to_string_lossy()], None, Duration::from_secs(120)).map(|_| ())
+    crate::process::run("gio", &["trash", "--", &path.to_string_lossy()], None, Duration::from_mins(2)).map(|_| ())
 }
 
 pub fn open(target: &str, cwd: &Path) -> Result<()> {

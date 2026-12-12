@@ -857,7 +857,7 @@ impl Service {
                     let latest_entry = activity::read_log(&self.env, 300).into_iter().find(|e| e["key"] == key);
                     let sitting = by != "app"
                         || previous.as_ref().is_none_or(|(time, entry)| {
-                            time.elapsed() > Duration::from_secs(600)
+                            time.elapsed() > Duration::from_mins(10)
                                 || latest_entry.as_ref().is_none_or(|e| e["id"] != *entry || e["canUndo"] != true)
                         });
                     sidecar::set_notes(&dir, &text)?;

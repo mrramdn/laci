@@ -153,7 +153,7 @@ fn session(env: &Env, project: &Path, id: &str, prompt: &str) -> PathBuf {
     let file = store.join(format!("{id}.jsonl"));
     let line = json!({"type":"user","cwd":project,"sessionId":id,"message":{"role":"user","content":prompt}});
     write(&file, &format!("{line}\n{}\n", json!({"type":"assistant","cwd":project,"sessionId":id})));
-    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let hour_ago = SystemTime::now() - Duration::from_hours(1);
     fs::File::options().write(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
     file
 }
@@ -240,7 +240,7 @@ fn the_copy_moves_to_a_folder_outside_home_and_undo_moves_it_back() {
     assert!(!before.exists());
 
     // A deleted session takes its packed copy from the chosen folder into the quarantine, and Undo puts it back.
-    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let hour_ago = SystemTime::now() - Duration::from_hours(1);
     fs::File::options().write(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
     service.rescan().unwrap();
     assert!(packed_subagent(chosen.join("claude")).is_file());
@@ -604,7 +604,7 @@ fn copied(env: &Env, folder: &Path) -> bool {
     env.data_dir.join("history/claude").join(name).join(format!("{ID}.jsonl.zst")).is_file()
 }
 fn later(file: &Path) {
-    let soon = SystemTime::now() + Duration::from_secs(3600);
+    let soon = SystemTime::now() + Duration::from_hours(1);
     fs::File::options().write(true).open(file).unwrap().set_modified(soon).unwrap();
 }
 

@@ -60,7 +60,7 @@ fn old_undo(env: &Env) -> Vec<(std::path::PathBuf, String)> {
                 .ok()
                 .and_then(|m| m.modified().ok())
                 .and_then(|m| m.elapsed().ok())
-                .is_some_and(|age| age > Duration::from_secs(UNDO_DAYS * 86_400))
+                .is_some_and(|age| age > Duration::from_hours(UNDO_DAYS * 24))
         })
         .map(|e| (e.path(), e.file_name().to_string_lossy().into_owned()))
         .collect()

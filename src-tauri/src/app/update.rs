@@ -31,7 +31,7 @@ const RELEASES: &str = "https://github.com/mrramdn/laci/releases";
 const ENDPOINT: &str = "LACI_UPDATE_ENDPOINT";
 /// The first look waits for the first scan to settle. Later ones come every hour and go out once a day has passed.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
-const LOOK_AGAIN: Duration = Duration::from_secs(60 * 60);
+const LOOK_AGAIN: Duration = Duration::from_hours(1);
 /// How long an update or a restart waits for a change to finish before it refuses.
 const BUSY_WAIT: Duration = Duration::from_secs(2);
 /// Every progress event carries the notes, so very long ones are cut.
@@ -448,7 +448,7 @@ fn updater<R: tauri::Runtime>(
         .updater_builder()
         .timeout(Duration::from_secs(30))
         .configure_client(|client| {
-            client.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60))
+            client.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_mins(1))
         })
         .version_comparator(|current, release| {
             release.version > current && (release.version.pre.is_empty() || !current.pre.is_empty())

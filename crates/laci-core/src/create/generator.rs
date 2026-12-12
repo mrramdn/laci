@@ -164,7 +164,7 @@ pub fn run(plan: &Plan, cwd: &Path, cancel: &AtomicBool, progress: &dyn Fn(&str)
             if cancel.load(Ordering::Relaxed) {
                 return Err("Generator cancelled".into());
             }
-            if started.elapsed() > Duration::from_secs(900) {
+            if started.elapsed() > Duration::from_mins(15) {
                 return Err("Generator exceeded 15 minutes".into());
             }
             if offset > 16_000_000 {

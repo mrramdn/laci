@@ -77,11 +77,11 @@ pub fn hosts() -> Value {
     })
 }
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    crate::git::make(dir, args, Duration::from_secs(60))
+    crate::git::make(dir, args, Duration::from_mins(1))
 }
 /// Questions about the new repository, asked the same guarded way as everywhere else.
 fn git_read(dir: &Path, args: &[&str]) -> Result<String> {
-    crate::git::plain(dir, args, Duration::from_secs(60))
+    crate::git::plain(dir, args, Duration::from_mins(1))
 }
 
 pub fn create_project(env: &Env, request: &Value) -> Result<Value> {
@@ -249,7 +249,7 @@ fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(
                     "glab",
                     &["repo", "create", name, "--private", "--skipGitInit", "--defaultBranch", "main"],
                     None,
-                    Duration::from_secs(60),
+                    Duration::from_mins(1),
                 );
                 let url = made
                     .and_then(|_| process::run("glab", &["api", "user"], None, Duration::from_secs(15)))

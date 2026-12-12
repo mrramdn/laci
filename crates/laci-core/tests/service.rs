@@ -1212,7 +1212,7 @@ fn old_session(env: &Env, project: &Path, id: &str, prompt: &str) -> PathBuf {
         &store.join(format!("{id}/subagents/agent-a.jsonl")),
         &format!("{}\n", json!({"type":"user","cwd":project,"sessionId":id})),
     );
-    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(1);
     fs::File::options().write(true).open(&session).unwrap().set_modified(hour_ago).unwrap();
     session
 }

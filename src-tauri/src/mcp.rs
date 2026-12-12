@@ -37,7 +37,7 @@ impl ServerHandler for Mcp {
         let name = request.name;
         let text = tokio::task::spawn_blocking(move || {
             let (service, scanned) = &mut *engine.lock().map_err(|_| "The engine stopped; restart laci".to_owned())?;
-            if scanned.elapsed() > Duration::from_secs(60) {
+            if scanned.elapsed() > Duration::from_mins(1) {
                 service.rescan()?;
                 *scanned = Instant::now();
             }
@@ -68,7 +68,7 @@ impl ServerHandler for Mcp {
         let args = Value::Object(request.arguments.unwrap_or_default());
         let result = tokio::task::spawn_blocking(move || {
             let (service, scanned) = &mut *engine.lock().map_err(|_| "The engine stopped; restart laci".to_owned())?;
-            if scanned.elapsed() > Duration::from_secs(60) {
+            if scanned.elapsed() > Duration::from_mins(1) {
                 service.rescan()?;
                 *scanned = Instant::now();
             }

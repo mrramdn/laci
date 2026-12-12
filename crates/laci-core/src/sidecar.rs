@@ -171,7 +171,7 @@ pub(crate) fn add_next_checked(dir: &Path, text: &str, done: bool) -> Result<Che
         let (fm, body) = split(text);
         let mut lines = body.split('\n').map(str::to_owned).collect::<Vec<_>>();
         if section(&lines, "Next").is_none() {
-            splice_lines(&mut lines, 0..0, vec!["".into(), "## Next".into(), "".into()], eol);
+            splice_lines(&mut lines, 0..0, vec![String::new(), "## Next".into(), String::new()], eol);
         }
         let (start, mut at) = section(&lines, "Next").unwrap();
         while at > start + 1 && lines[at - 1].trim().is_empty() {

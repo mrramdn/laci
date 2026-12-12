@@ -299,7 +299,7 @@ fn undo_journal(env: &Env, id: &str, by: &str) -> Result<Value> {
     let entry = activity::read_log(env, 300).into_iter().find(|e| e["journal"] == j["id"]);
     activity::record(
         env,
-        json!({"by":by,"title":format!("Undid: {}",string(&j,"title")),"say":{"form":"undid"},"undoes":entry.map(|e|e["id"].clone()).unwrap_or_else(||json!(format!("j:{}",string(&j,"id"))))}),
+        json!({"by":by,"title":format!("Undid: {}",string(&j,"title")),"say":{"form":"undid"},"undoes":entry.map_or_else(||json!(format!("j:{}",string(&j,"id"))), |e|e["id"].clone())}),
     );
     let mut out = json!({"journal":j});
     // What the Undo left out is told with it.
@@ -399,9 +399,7 @@ fn kept_scan(env: &Env) -> (Value, Value) {
     // A scan of many projects is megabytes: more than `files::text` reads.
     files::read_limit(&env.cache_dir.join("snapshot-v2.json"), SNAPSHOT_BYTES)
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .filter(|v| v["home"] == env.home.to_string_lossy().as_ref())
-        .map(|mut v| (v["snapshot"]["nodes"].take(), v["snapshot"]["sessions"].take()))
-        .unwrap_or_else(|| (json!({}), json!([])))
+        .filter(|v| v["home"] == env.home.to_string_lossy().as_ref()).map_or_else(|| (json!({}), json!([])), |mut v| (v["snapshot"]["nodes"].take(), v["snapshot"]["sessions"].take()))
 }
 
 /// `laci backup`: the backup "Back up now" makes, without the window and without a scan. It needs only the agents
@@ -778,7 +776,7 @@ impl Service {
                             let now = readers::strip_md(&to);
                             let after = sidecar::checkbox(&task_path, task.line, &now)?;
                             (
-                                to.clone(),
+                                to,
                                 json!({"type":"edit","file":file,"text":now,"was":was,"line":after.line,"occurrence":after.occurrence,"count":after.count}),
                                 format!("Edited a to-do in {name}"),
                                 "editedTodo",
@@ -1312,12 +1310,12 @@ impl Service {
                     .take(5000)
                     .map(|e| {
                         let (path, meta) = (e.path(), e.metadata().ok());
-                        let link = meta.as_ref().is_some_and(|m| m.is_symlink());
+                        let link = meta.as_ref().is_some_and(std::fs::Metadata::is_symlink);
                         let (dir, at) = if link {
                             let allowed = paths::workspace_path(&path.to_string_lossy(), &self.env).is_ok();
                             (allowed && path.is_dir(), files::modified(&path))
                         } else {
-                            let dir = meta.as_ref().is_some_and(|m| m.is_dir());
+                            let dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
                             (dir, meta.as_ref().map(files::modified_at).unwrap_or_default())
                         };
                         let hidden = platform::hidden(&e.file_name());
@@ -1586,7 +1584,7 @@ impl Service {
     }
 }
 /// Where a link in a project's README leads.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LinkTarget {
     /// A document inside the project, for the system's default viewer.
     Open(PathBuf),

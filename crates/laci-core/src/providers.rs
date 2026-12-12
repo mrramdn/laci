@@ -19,7 +19,7 @@ pub enum Discovery {
 }
 
 /// Where an agent keeps its MCP servers and how one is added.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mcp {
     /// The agent's own file, with `~` for home. Read to tell whether Laci is registered.
     pub file: String,
@@ -32,7 +32,7 @@ pub struct Mcp {
 }
 
 /// A setting that makes the agent delete its own history after some days.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retention {
     pub file: String,
     pub key: String,

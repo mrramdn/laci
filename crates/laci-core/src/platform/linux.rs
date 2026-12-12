@@ -25,7 +25,7 @@ pub fn host_name() -> Option<String> {
 /// mounted or a sandbox puts an empty folder there: that is no list of what runs, and nothing may pass as unused.
 fn listed(proc: &Path) -> Option<Vec<fs::DirEntry>> {
     let mut entries = fs::read_dir(proc).ok()?.collect::<io::Result<Vec<_>>>().ok()?;
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     let me = std::process::id().to_string();
     entries.iter().any(|e| e.file_name() == me.as_str()).then_some(entries)
 }

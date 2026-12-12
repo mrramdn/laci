@@ -172,7 +172,7 @@ fn pattern(path: &str) -> String {
 }
 
 /// "it" or "them", for `count` files.
-fn them(count: usize) -> &'static str {
+const fn them(count: usize) -> &'static str {
     if count == 1 { "it" } else { "them" }
 }
 

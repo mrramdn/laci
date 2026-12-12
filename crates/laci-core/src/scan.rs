@@ -117,7 +117,7 @@ struct Found {
     kind: &'static str,
     typ: Option<&'static str>,
     git: bool,
-    children: Vec<Found>,
+    children: Vec<Self>,
 }
 impl Found {
     fn has_repo(&self) -> bool {
@@ -1155,9 +1155,7 @@ pub fn archive_dest(env: &Env, node: &Value, roots: &[PathBuf]) -> Result<PathBu
     }
     let root = roots
         .iter()
-        .find(|r| paths::within(path, r) && r.as_path() != path)
-        .map(PathBuf::as_path)
-        .unwrap_or_else(|| path.parent().unwrap_or(path));
+        .find(|r| paths::within(path, r) && r.as_path() != path).map_or_else(|| path.parent().unwrap_or(path), PathBuf::as_path);
     let mut dir = path.parent().unwrap_or(root);
     while paths::within(dir, root) {
         if dir.join("_archive").is_dir() {
@@ -1850,7 +1848,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         candidates.sort_by_key(|(_, exact)| !exact);
         if let Some((n, exact)) = candidates.first() {
             let mut ops = vec![
-                json!({"kind":"rename","label":"Move Claude sessions + memory","from":gone_starts(c).first().map(|p|paths::tilde(Path::new(p),&env.home)).unwrap_or_else(||paths::tilde(Path::new(string(c,"dir")),&env.home)),"to":paths::tilde(Path::new(string(n,"path")),&env.home),"detail":what}),
+                json!({"kind":"rename","label":"Move Claude sessions + memory","from":gone_starts(c).first().map_or_else(||paths::tilde(Path::new(string(c,"dir")),&env.home), |p|paths::tilde(Path::new(p),&env.home)),"to":paths::tilde(Path::new(string(n,"path")),&env.home),"detail":what}),
             ];
             let lines: u64 = c["cwds"].as_object().into_iter().flatten().map(|(_, n)| n.as_u64().unwrap_or_default()).sum();
             if lines > 0 {
@@ -1914,7 +1912,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         }
         let store = Path::new(string(&c["link"], "dir"));
         let name = Path::new(cwd.unwrap_or(string(first, "file"))).file_name().unwrap_or_default().to_string_lossy();
-        out.push(json!({"id":format!("orphan:{id}:{}",cwd.unwrap_or(string(first,"file"))),"category":"orphan","title":format!("{} {} {} for deleted {name}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")}),"say":{"form":"chatsForDeleted","name":name},"why":format!("{} no longer exists. Last used {}.",cwd.map(|p|paths::tilde(Path::new(p),&env.home)).unwrap_or_else(||"Its folder".into()),string(first,"at").get(..10).unwrap_or("unknown")),"confidence":"med","ops":list.iter().map(|x|json!({"kind":"move","label":"Quarantine (restorable)","from":paths::tilde(Path::new(string(x,"file")),&env.home),"to":paths::tilde(&quarantine.join(id),&env.home)})).collect::<Vec<_>>(),"action":{"type":"quarantine","moves":list.iter().map(|x|json!({"from":x["file"],"to":Path::new(id).join(Path::new(string(x,"file")).strip_prefix(store).unwrap_or_else(|_|Path::new(string(x,"file")).file_name().map(Path::new).unwrap_or(Path::new("history"))))})).collect::<Vec<_>>()}}));
+        out.push(json!({"id":format!("orphan:{id}:{}",cwd.unwrap_or(string(first,"file"))),"category":"orphan","title":format!("{} {} {} for deleted {name}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")}),"say":{"form":"chatsForDeleted","name":name},"why":format!("{} no longer exists. Last used {}.",cwd.map_or_else(||"Its folder".into(), |p|paths::tilde(Path::new(p),&env.home)),string(first,"at").get(..10).unwrap_or("unknown")),"confidence":"med","ops":list.iter().map(|x|json!({"kind":"move","label":"Quarantine (restorable)","from":paths::tilde(Path::new(string(x,"file")),&env.home),"to":paths::tilde(&quarantine.join(id),&env.home)})).collect::<Vec<_>>(),"action":{"type":"quarantine","moves":list.iter().map(|x|json!({"from":x["file"],"to":Path::new(id).join(Path::new(string(x,"file")).strip_prefix(store).unwrap_or_else(|_|Path::new(string(x,"file")).file_name().map_or(Path::new("history"), Path::new)))})).collect::<Vec<_>>()}}));
     }
     for n in &nodes {
         // Work that is not committed or not pushed is dealt with first; Today lists it as at risk.

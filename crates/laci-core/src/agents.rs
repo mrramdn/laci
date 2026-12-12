@@ -259,7 +259,7 @@ impl Cache {
             progress.advance(work);
             (key, stamp, facts)
         };
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
+        let threads = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(1, 4);
         let read: Vec<_> = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
             Ok(pool) => {
                 use rayon::prelude::*;
@@ -294,7 +294,7 @@ struct Stamp {
 impl Stamp {
     fn of(path: &Path) -> Self {
         let meta = fs::metadata(path).ok();
-        let size = meta.as_ref().map_or(0, |m| m.len());
+        let size = meta.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = meta
             .as_ref()
             .and_then(|m| m.modified().ok())
@@ -569,7 +569,7 @@ struct Pass {
 }
 impl Pass {
     /// A pass from the start of a log.
-    fn fresh() -> Self {
+    const fn fresh() -> Self {
         Self {
             offset: 0,
             head: true,
@@ -852,13 +852,13 @@ fn read_record(
                 }
             }
             (Some("response_item"), Some("custom_tool_call" | "function_call")) if p["name"] == "apply_patch" => {
-                let input = p["input"].as_str().map(str::to_owned).unwrap_or_else(|| {
+                let input = p["input"].as_str().map_or_else(|| {
                     p["arguments"]
                         .as_str()
                         .and_then(|a| serde_json::from_str::<Value>(a).ok())
                         .and_then(|a| a["input"].as_str().map(str::to_owned))
                         .unwrap_or_default()
-                });
+                }, str::to_owned);
                 for line in input.lines() {
                     if let Some(path) = ["*** Update File: ", "*** Add File: ", "*** Delete File: "]
                         .iter()
@@ -932,13 +932,13 @@ fn read_record(
 }
 fn normalized_session(provider: &str, file: &Path, facts: &Value, fallback_id: Option<&str>) -> Value {
     let id = facts["sessionId"].as_str().or(fallback_id).unwrap_or_default();
-    let title = facts["title"].as_str().map(str::to_owned).unwrap_or_else(|| {
+    let title = facts["title"].as_str().map_or_else(|| {
         if id.is_empty() {
             "Untitled session".into()
         } else {
             format!("Untitled · {}", id.chars().take(8).collect::<String>())
         }
-    });
+    }, str::to_owned);
     let resumable = crate::launch::session_id_valid(id);
     let mut session = json!({"provider":provider,"sessionId":id,"title":title,"titleSource":facts["titleSource"].as_str().unwrap_or("fallback"),"cwd":facts["cwd"],"parentId":facts["parentId"],"sourceKind":facts["sourceKind"].as_str().unwrap_or("cli"),"updatedAt":files::modified(file),"resumeCapability":if resumable {"supported"}else{"history-only"},"file":file});
     for key in SUMMARY {
@@ -983,7 +983,7 @@ fn regular_files(env: &Env, dir: &Path, ext: &str) -> Vec<PathBuf> {
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && entry.path().to_string_lossy().ends_with(ext))
-        .map(|entry| entry.into_path())
+        .map(walkdir::DirEntry::into_path)
         .filter(|path| safe(env, path))
         .take(20_000)
         .collect()
@@ -1319,7 +1319,7 @@ fn copied_logs(root: &Path, dir: &Path) -> Vec<PathBuf> {
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && crate::backup::is_log(entry.path()))
-        .map(|entry| entry.into_path())
+        .map(walkdir::DirEntry::into_path)
         .filter(|path| {
             path.strip_prefix(root)
                 .is_ok_and(|rest| !rest.components().any(|c| c.as_os_str().to_string_lossy().starts_with(".laci-")))
@@ -1455,9 +1455,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
                     let text = files::read_limit(&file, 256 * 1024).unwrap_or_default();
                     let title = text
                         .lines()
-                        .find_map(|l| l.strip_prefix("# "))
-                        .map(crate::readers::strip_md)
-                        .unwrap_or_else(|| file.file_name().unwrap_or_default().to_string_lossy().into_owned());
+                        .find_map(|l| l.strip_prefix("# ")).map_or_else(|| file.file_name().unwrap_or_default().to_string_lossy().into_owned(), crate::readers::strip_md);
                     let key = format!("{id}:{}", file.strip_prefix(&dir).unwrap_or(&file).display());
                     out.items.insert(key.clone(), json!({"id":key,"connector":id,"file":file,"at":files::modified(&file),"bytes":fs::metadata(&file).map_or(0,|m|m.len()),"lines":0,"title":title}));
                     out.mentions.insert(key, text);
@@ -1471,9 +1469,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
             let mut session = session.clone();
             session["connector"] = on
                 .iter()
-                .find(|c| c["provider"] == "claude" || c["id"] == "claude")
-                .map(|c| c["id"].clone())
-                .unwrap_or_else(|| json!("claude"));
+                .find(|c| c["provider"] == "claude" || c["id"] == "claude").map_or_else(|| json!("claude"), |c| c["id"].clone());
             out.sessions.push(session);
         }
         if let Some(p) = c["path"].as_str() {

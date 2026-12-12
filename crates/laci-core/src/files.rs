@@ -44,8 +44,7 @@ pub fn modified_at(meta: &fs::Metadata) -> String {
 }
 pub fn age(at: &str) -> f64 {
     DateTime::parse_from_rfc3339(at)
-        .map(|t| (Utc::now().timestamp_millis() - t.timestamp_millis()) as f64 / 86_400_000.0)
-        .unwrap_or(f64::INFINITY)
+        .map_or(f64::INFINITY, |t| (Utc::now().timestamp_millis() - t.timestamp_millis()) as f64 / 86_400_000.0)
 }
 /// A small text file's content.
 pub fn text(path: &Path) -> Option<String> {
@@ -71,8 +70,8 @@ pub fn text_nofollow(path: &Path, limit: u64) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 pub fn entries(path: &Path) -> Vec<fs::DirEntry> {
-    let mut out: Vec<_> = fs::read_dir(path).into_iter().flatten().filter_map(|e| e.ok()).collect();
-    out.sort_by_key(|e| e.file_name());
+    let mut out: Vec<_> = fs::read_dir(path).into_iter().flatten().filter_map(std::result::Result::ok).collect();
+    out.sort_by_key(std::fs::DirEntry::file_name);
     out
 }
 pub fn walk(path: &Path, include_heavy: bool) -> impl Iterator<Item = DirEntry> {
@@ -86,13 +85,13 @@ pub fn walk(path: &Path, include_heavy: bool) -> impl Iterator<Item = DirEntry> 
                         || (!HEAVY.contains(&e.file_name().to_str().unwrap_or_default())
                             && (!e.file_type().is_dir() || !e.file_name().to_string_lossy().starts_with('.')))))
         })
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
 }
 pub fn size(path: &Path) -> u64 {
     WalkDir::new(path)
         .follow_links(false)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file())
         .filter_map(|e| e.metadata().ok())
         .map(|m| m.len())

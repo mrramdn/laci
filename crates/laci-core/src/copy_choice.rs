@@ -118,7 +118,7 @@ impl Choice {
     }
 
     /// Whether chats outside every scanned and chosen folder are copied.
-    pub fn outside(&self) -> bool {
+    pub const fn outside(&self) -> bool {
         self.outside
     }
 
@@ -200,7 +200,7 @@ fn started_in(dir: &Path) -> Option<PathBuf> {
     walkdir::WalkDir::new(dir)
         .follow_links(false)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "jsonl"))
         .take(LOGS)
         .find_map(|e| agents::first_location(e.path(), "cwd"))

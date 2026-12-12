@@ -294,7 +294,7 @@ fn kept_files(root: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
         .follow_links(false)
         .into_iter()
         .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with(MOVE))
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file())
         .filter(|e| {
             let name = e.file_name().to_string_lossy();
@@ -367,7 +367,7 @@ fn convert_one(plain: &Path, target: &Path) -> Result<(u64, u64)> {
         // A run since copied the chat again, packed: that copy is the newer one unless it records that it holds
         // less, as when a Laci before 3.1 copied a log that had grown since into the plain file.
         Ok(packed) if packed.is_file() => {
-            if !content_size(target).is_some_and(|size| size < meta.len()) {
+            if content_size(target).is_none_or(|size| size >= meta.len()) {
                 fs::remove_file(plain).map_err(|e| e.to_string())?;
                 sync_dir(folder)?;
                 return Ok((meta.len() + packed.len(), packed.len()));

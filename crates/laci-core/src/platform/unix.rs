@@ -77,7 +77,7 @@ pub fn lock(path: PathBuf) -> Result<Lock> {
                 guard
                     .file
                     .write_all(std::process::id().to_string().as_bytes())
-                    .and_then(|_| guard.file.sync_all())
+                    .and_then(|()| guard.file.sync_all())
                     .map_err(|e| e.to_string())?;
                 return Ok(guard);
             }

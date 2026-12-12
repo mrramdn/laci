@@ -352,9 +352,7 @@ pub fn validate_connector(env: &Env, raw: &Value) -> Result<Value> {
     }
     let slug = CONNECTOR_SLUG.replace_all(&name.to_lowercase(), "-").trim_matches('-').to_owned();
     let id = raw["id"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("custom-{}", if slug.is_empty() { "tool" } else { &slug }));
+        .as_str().map_or_else(|| format!("custom-{}", if slug.is_empty() { "tool" } else { &slug }), str::to_owned);
     if !CONNECTOR_ID.is_match(&id) {
         return Err("Invalid connector id".into());
     }

@@ -91,7 +91,7 @@ struct Candidate {
 /// Report files directly in the folder, newest first by name date and mtime, before any is read.
 fn candidates(dir: &Path) -> (Vec<Candidate>, usize) {
     let mut out = vec![];
-    for entry in fs::read_dir(dir).into_iter().flatten().take(ENTRIES).filter_map(|e| e.ok()) {
+    for entry in fs::read_dir(dir).into_iter().flatten().take(ENTRIES).filter_map(std::result::Result::ok) {
         let Ok(name) = entry.file_name().into_string() else { continue };
         // The entry's own type: a link is not followed, so it is never a report.
         if !is_report_name(&name) || !entry.file_type().is_ok_and(|t| t.is_file()) {
@@ -241,14 +241,11 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
                 fields.push((c[1].trim().to_lowercase(), c[2].trim().to_owned()));
             } else if continued && let Some((_, value)) = fields.last_mut() {
                 // Indented lines continue the field above; a nested bullet is one more entry in it.
-                match BULLET.captures(line) {
-                    Some(b) => add_entry(value, b.get(2).map_or("", |m| m.as_str()).trim()),
-                    None => {
-                        if !value.is_empty() {
-                            value.push(' ');
-                        }
-                        value.push_str(line.trim());
+                if let Some(b) = BULLET.captures(line) { add_entry(value, b.get(2).map_or("", |m| m.as_str()).trim()) } else {
+                    if !value.is_empty() {
+                        value.push(' ');
                     }
+                    value.push_str(line.trim());
                 }
             } else if fields.last().is_some_and(|(key, _)| !key.is_empty()) {
                 // A blank or unindented line ends the field.
@@ -296,7 +293,7 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
         .map(|m| m.as_str().to_ascii_lowercase())
         .filter(|id| seen.insert(id.clone()))
         .collect::<Vec<_>>();
-    let title = title.filter(|t| !t.is_empty()).map(|t| clip(&t, 200)).unwrap_or_else(|| title_from(name));
+    let title = title.filter(|t| !t.is_empty()).map_or_else(|| title_from(name), |t| clip(&t, 200));
     let mut facts = json!({
         "title": title,
         "date": date,
@@ -778,7 +775,7 @@ pub fn read(env: &Env, snapshot: &Value, id: &str) -> Result<Value> {
     Ok(json!({"id":id,"file":file,"raw":raw}))
 }
 
-fn boundary(text: &str, mut at: usize, forward: bool) -> usize {
+const fn boundary(text: &str, mut at: usize, forward: bool) -> usize {
     while !text.is_char_boundary(at) {
         if forward { at += 1 } else { at -= 1 }
     }

@@ -150,9 +150,9 @@ pub fn read_log(env: &Env, limit: usize) -> Vec<Value> {
         .take(limit)
         .map(|mut a| {
             let journal = a["journal"].as_str().and_then(|id| by_journal.get(id)).copied();
-            let state = journal.map(|j| j["state"].as_str().unwrap_or("failed")).unwrap_or_else(|| {
+            let state = journal.map_or_else(|| {
                 if a["id"].as_str().is_some_and(|id| undone.contains(id)) { "undone" } else { "applied" }
-            });
+            }, |j| j["state"].as_str().unwrap_or("failed"));
             let task_scope = task_scope(&a);
             let legacy_task = task_scope.is_some() && a["undo"]["occurrence"].as_u64().is_none();
             let superseded = a["key"].as_str().is_some_and(|key| seen.contains(key))

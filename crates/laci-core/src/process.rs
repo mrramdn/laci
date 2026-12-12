@@ -98,9 +98,7 @@ pub(crate) fn start(program: &str, args: &[impl AsRef<OsStr>]) -> Command {
 pub(crate) fn host_path() -> OsString {
     host_env_overrides()
         .into_iter()
-        .find(|(key, _)| *key == "PATH")
-        .map(|(_, value)| value.unwrap_or_default())
-        .unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default())
+        .find(|(key, _)| *key == "PATH").map_or_else(|| std::env::var_os("PATH").unwrap_or_default(), |(_, value)| value.unwrap_or_default())
 }
 
 /// Helpers [`run_env`] has started and not yet reaped. They never make a folder busy: a scan's `git status` must not
@@ -108,7 +106,7 @@ pub(crate) fn host_path() -> OsString {
 static HELPERS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
 fn helpers() -> MutexGuard<'static, BTreeSet<u32>> {
-    HELPERS.lock().unwrap_or_else(|e| e.into_inner())
+    HELPERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether `pid` is a helper [`run_env`] is still running.

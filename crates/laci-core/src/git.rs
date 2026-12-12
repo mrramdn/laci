@@ -188,7 +188,7 @@ impl Repo {
                 continue;
             }
             let changed =
-                Repo::at(&sub).read(&["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=dirty"]);
+                Self::at(&sub).read(&["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=dirty"]);
             if !changed.is_empty() {
                 lines.push(format!(" M {path}"));
             }

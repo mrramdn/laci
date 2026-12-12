@@ -45,7 +45,7 @@ pub struct LongRun(PathBuf, bool);
 impl LongRun {
     /// `moving`: it is a move of the copy, not a backup.
     pub fn start(env: &Env, moving: bool) -> Self {
-        LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner()).push((env.data_dir.clone(), moving));
+        LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((env.data_dir.clone(), moving));
         IN_LONG_RUN.with(|long| long.set(true));
         Self(env.data_dir.clone(), moving)
     }
@@ -53,7 +53,7 @@ impl LongRun {
 impl Drop for LongRun {
     fn drop(&mut self) {
         IN_LONG_RUN.with(|long| long.set(false));
-        let mut runs = LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(at) = runs.iter().position(|(dir, moving)| *dir == self.0 && *moving == self.1) {
             runs.remove(at);
         }
@@ -65,7 +65,7 @@ fn long_run_elsewhere(env: &Env) -> Option<&'static str> {
     if IN_LONG_RUN.with(Cell::get) {
         return None;
     }
-    let runs = LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner());
+    let runs = LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut here = runs.iter().filter(|(dir, _)| *dir == env.data_dir).map(|(_, moving)| *moving);
     let first = here.next()?;
     Some(if first || here.any(|moving| moving) { MOVING } else { COPYING })
@@ -501,16 +501,13 @@ impl<'a> Tx<'a> {
         }
         self.mkdirs(dest.parent().ok_or("Missing parent")?)?;
         self.journal["entries"].as_array_mut().unwrap().push(entry);
-        match &token {
-            Some(token) => {
-                // The entry names what a stop on the way leaves, so it is on the disk before anything moves.
-                self.save_durably()?;
-                rename_copy(src, dest, token)
-            }
-            None => {
-                self.save()?;
-                rename(src, dest)
-            }
+        if let Some(token) = &token {
+            // The entry names what a stop on the way leaves, so it is on the disk before anything moves.
+            self.save_durably()?;
+            rename_copy(src, dest, token)
+        } else {
+            self.save()?;
+            rename(src, dest)
         }
     }
     /// Removes the link `link`, left where a folder was before it went into the archive by hand, as long as it still
@@ -611,9 +608,7 @@ impl<'a> Tx<'a> {
                 return c[0].to_owned();
             };
             let replacement = pairs.iter().find_map(|(from, to)| rewrite_prefix(&old, from, to));
-            replacement
-                .map(|new| format!("{}{}", &c[1], serde_json::to_string(&new).unwrap()))
-                .unwrap_or_else(|| c[0].into())
+            replacement.map_or_else(|| c[0].into(), |new| format!("{}{}", &c[1], serde_json::to_string(&new).unwrap()))
         });
         if output == source {
             return Ok(());
@@ -778,7 +773,7 @@ fn transact_unlocked(
     work: impl FnOnce(&mut Tx<'_>) -> Result<()>,
 ) -> Result<Value> {
     let mut tx = Tx::new(env, title, say)?;
-    match work(&mut tx).and_then(|_| {
+    match work(&mut tx).and_then(|()| {
         tx.journal["state"] = json!("applied");
         tx.save()
     }) {
@@ -1200,9 +1195,9 @@ fn jsonl(dir: &Path) -> Vec<PathBuf> {
     walkdir::WalkDir::new(dir)
         .follow_links(false)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|s| s == "jsonl"))
-        .map(|e| e.into_path())
+        .map(walkdir::DirEntry::into_path)
         .collect()
 }
 fn roots(mut paths: Vec<String>) -> Vec<String> {
@@ -1264,9 +1259,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
     }
     let name = node["name"].as_str().unwrap_or("project");
     let title = opts["title"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("Move {name} → {}", paths::tilde(&dest, &env.home)));
+        .as_str().map_or_else(|| format!("Move {name} → {}", paths::tilde(&dest, &env.home)), str::to_owned);
     let say = if opts["say"].is_object() { opts["say"].clone() } else { json!({"form":"moved","name":name}) };
     transact(env, &title, say, |tx| {
         guard(std::slice::from_ref(&src))?;
@@ -1598,7 +1591,7 @@ pub fn backup_history(env: &Env, snap: &Value) -> Result<Value> {
             for item in walkdir::WalkDir::new(&src)
                 .follow_links(false)
                 .into_iter()
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.file_type().is_file())
             {
                 if !item.path().extension().is_some_and(|e| crate::backup::KINDS.iter().any(|ext| e == *ext)) {

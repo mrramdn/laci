@@ -108,9 +108,8 @@ impl Terminals {
                 pending.extend_from_slice(&bytes[..length]);
                 // Keep a partial UTF-8 sequence until the next pty chunk arrives.
                 let valid = match std::str::from_utf8(&pending) {
-                    Ok(_) => pending.len(),
+                    Ok(_) | Err(_) => pending.len(),
                     Err(e) if e.error_len().is_none() => e.valid_up_to(),
-                    Err(_) => pending.len(),
                 };
                 if valid == 0 {
                     continue;

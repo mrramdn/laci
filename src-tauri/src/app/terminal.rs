@@ -99,7 +99,7 @@ impl Terminals {
         let reading = id.clone();
         thread::spawn(move || {
             let mut bytes = [0u8; 8192];
-            let mut pending = Vec::new();
+            let mut pending = vec![];
             loop {
                 let length = match reader.read(&mut bytes) {
                     Ok(0) | Err(_) => break,

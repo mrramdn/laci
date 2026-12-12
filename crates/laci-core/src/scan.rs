@@ -177,10 +177,10 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
             kind: "project",
             typ: Some(if code || !markdown { "code" } else { "docs" }),
             git,
-            children: Vec::new(),
+            children: vec![],
         });
     }
-    let mut children = Vec::new();
+    let mut children = vec![];
     if depth < max {
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -199,7 +199,7 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
         }
     }
     if code && !children.iter().any(Found::has_repo) {
-        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("code"), git, children: Vec::new() });
+        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("code"), git, children: vec![] });
     }
     if !children.is_empty() {
         return Some(Found { path: path.to_owned(), kind: "folder", typ: None, git, children });
@@ -207,7 +207,7 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
     if (depth > 0 || explicitly_archived(path))
         && (agent_paths.contains(path) || regular.iter().any(|f| DOCS.is_match(f)))
     {
-        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("docs"), git, children: Vec::new() });
+        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("docs"), git, children: vec![] });
     }
     None
 }
@@ -274,7 +274,7 @@ fn roots(env: &Env, cfg: &Value) -> Vec<PathBuf> {
     let mut roots: Vec<_> = if let Some(list) = cfg["roots"].as_array() {
         list.iter().filter_map(Value::as_str).map(|s| paths::expand(s, &env.home)).filter(|p| p.is_absolute()).collect()
     } else {
-        Vec::new()
+        vec![]
     };
     if let Some(dir) = configured_archive(env, cfg)
         && dir.is_absolute()
@@ -338,7 +338,7 @@ fn build(
     started: Instant,
 ) -> Result<Value> {
     let root_ids: Vec<_> = found.iter().map(|f| f.path.to_string_lossy().into_owned()).collect();
-    let mut blanks = Vec::new();
+    let mut blanks = vec![];
     let archive_dir = configured_archive(env, &config::load(env));
     for f in &found {
         found_nodes(env, f, None, archive_dir.as_deref(), &mut blanks);
@@ -425,7 +425,7 @@ pub fn refresh_agents(env: &Env, snapshot: &mut Value) -> Result<bool> {
     let on = agents::connectors(env, &cfg);
     let mut history = agents::read_all(env, &on);
     let found = find(env, &cfg, &history.paths);
-    let mut graph = Vec::new();
+    let mut graph = vec![];
     let archive_dir = configured_archive(env, &cfg);
     for node in &found {
         found_nodes(env, node, None, archive_dir.as_deref(), &mut graph);
@@ -853,7 +853,7 @@ pub fn bytes(n: u64) -> String {
 }
 fn shortest(mut paths: Vec<String>) -> Vec<String> {
     paths.sort_by_key(String::len);
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<String> = vec![];
     for p in paths {
         if !out.iter().any(|r| paths::within(Path::new(&p), Path::new(r))) {
             out.push(p);
@@ -875,7 +875,7 @@ pub fn gone_starts(c: &Value) -> Vec<String> {
     )
 }
 pub fn stale_roots(c: &Value) -> Vec<String> {
-    if c["path"].is_string() { gone_starts(c) } else { Vec::new() }
+    if c["path"].is_string() { gone_starts(c) } else { vec![] }
 }
 pub fn stale_cwds(c: &Value) -> Vec<(String, u64)> {
     let roots = stale_roots(c);
@@ -897,7 +897,7 @@ fn settle(env: &Env, snapshot: &mut Value) {
         if activity["at"].as_str().is_none_or(str::is_empty) {
             activity = Value::Null;
         }
-        let mut dates = Vec::new();
+        let mut dates = vec![];
         for name in array(&n["agents"]["claude"]).iter().filter_map(Value::as_str) {
             if let Some(at) = snapshot["claude"][name]["sessions"][0]["at"].as_str() {
                 dates.push(at.to_owned());
@@ -949,7 +949,7 @@ fn deadline_issue(days: i64) -> Option<(&'static str, &'static str, String)> {
     })
 }
 fn issues(env: &Env, n: &Value, claude: &Value) -> Vec<Value> {
-    let mut out = Vec::new();
+    let mut out = vec![];
     let g = &n["git"];
     if n["kind"] == "project" {
         if g.is_object() {
@@ -1202,7 +1202,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
         }
         // The memory files that name the old place, as the move rewrites them (`ops::move_project`).
         let listed =
-            if array(&c["memory"]).is_empty() { Vec::new() } else { agents::memory_files(Path::new(string(c, "dir"))) };
+            if array(&c["memory"]).is_empty() { vec![] } else { agents::memory_files(Path::new(string(c, "dir"))) };
         let memory = listed
             .iter()
             .filter(|file| {
@@ -1345,7 +1345,7 @@ pub fn archive_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
             plural(earlier, "earlier archived item")
         ));
     }
-    let inside = if group { projects_below(snapshot, n) } else { Vec::new() };
+    let inside = if group { projects_below(snapshot, n) } else { vec![] };
     let mut travels: Vec<_> = if group {
         vec![format!("{} and everything else in it", plural(inside.len() as u64, "project"))]
     } else {
@@ -1461,7 +1461,7 @@ fn worktrees_apart(env: &Env, p: &Value, folder: &Path) -> Vec<Value> {
     let path = Path::new(string(p, "path"));
     let git = path.join(".git");
     let outside = |place: &Path| !paths::within(place, folder);
-    let mut apart = Vec::new();
+    let mut apart = vec![];
     if git.is_dir() {
         for entry in files::entries(&git.join("worktrees")) {
             let file = entry.path().join("gitdir");
@@ -1738,7 +1738,7 @@ pub fn restore_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
             Some(dest.as_path()),
         ));
     }
-    let mut ops = Vec::new();
+    let mut ops = vec![];
     if old_link {
         ops.push(json!({"kind":"unlink","label":"Remove the old link","from":paths::tilde(&dest,&env.home),"to":paths::tilde(&source,&env.home)}));
     }
@@ -1829,7 +1829,7 @@ pub fn dismissed(env: &Env) -> BTreeMap<String, String> {
 
 fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
     let nodes: Vec<_> = snapshot["nodes"].as_object().into_iter().flatten().map(|(_, n)| n).collect();
-    let mut out = Vec::new();
+    let mut out = vec![];
     let quarantine = env.data_dir.join("orphans");
     for name in array(&snapshot["orphans"]["claude"]).iter().filter_map(Value::as_str) {
         let c = &snapshot["claude"][name];

@@ -28,7 +28,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 static IN_PROCESS: Mutex<()> = Mutex::new(());
 /// The data folders of the backups and moves of the copy of AI chats that run in this process ([`LongRun`]), each
 /// with whether it is a move.
-static LONG_RUNS: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
+static LONG_RUNS: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(vec![]);
 thread_local! {
     /// This thread runs a backup or a move of the copy of AI chats, so it may wait for the change lock.
     static IN_LONG_RUN: Cell<bool> = const { Cell::new(false) };
@@ -699,7 +699,7 @@ impl<'a> Tx<'a> {
         let roots: Vec<_> = if let Some(roots) = cfg["roots"].as_array() {
             roots.iter().filter_map(Value::as_str).map(|raw| paths::expand(raw, &self.env.home)).collect()
         } else {
-            Vec::new()
+            vec![]
         };
         let archived = cfg["archiveDir"]
             .as_str()
@@ -1135,7 +1135,7 @@ fn undo_copy_move(env: &Env, id: &str, file: PathBuf, settled: &mut Option<Value
     guard(&going)?;
     crate::backup::begin_moving(env, id, true)?;
     let mut tx = Tx::resume(env, journal, file);
-    let mut moved = Vec::new();
+    let mut moved = vec![];
     let undone = point_copy(env, &from)
         .and_then(|()| crate::backup::mark(&from))
         .and_then(|()| shift(&mut tx, &to, &from, &roots, &mut moved));
@@ -1176,7 +1176,7 @@ pub(crate) fn moves_since(env: &Env, at: &str) -> Vec<(PathBuf, PathBuf)> {
     let mut later: Vec<Value> =
         journals(env, 200).into_iter().filter(|j| j["state"] == "applied" && j["at"].as_str() > Some(at)).collect();
     later.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
-    let mut out = Vec::new();
+    let mut out = vec![];
     for e in later.iter().flat_map(|j| j["entries"].as_array().into_iter().flatten()) {
         match e["kind"].as_str() {
             // Moves of the copy itself are no project's.
@@ -1695,7 +1695,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
         return Err("Choose at least one session".into());
     }
     let kept = crate::agents::kept(env);
-    let mut plan = Vec::new();
+    let mut plan = vec![];
     for file in files {
         let session = snap["sessions"]
             .as_array()
@@ -1886,7 +1886,7 @@ fn move_copy_into(env: &Env, from: &Path, to: &Path, shown: &str, own: bool) -> 
     tx.journal["copyMove"] = json!({"from":from,"to":to,"roots":roots});
     tx.save_durably()?;
     crate::backup::begin_moving(env, tx.journal["id"].as_str().unwrap_or_default(), false)?;
-    let mut moved = Vec::new();
+    let mut moved = vec![];
     if let Err(error) = point_copy(env, to).and_then(|()| shift(&mut tx, from, to, &roots, &mut moved)) {
         let back = point_copy(env, from).and_then(|()| shift_back(&mut tx, from, to, &roots, &moved));
         tx.journal["state"] = json!(if back.is_ok() { "undone" } else { "failed" });
@@ -2027,7 +2027,7 @@ fn settle_copy_unlocked(env: &Env) -> Result<Option<Value>> {
     }
     let (src, dest) = if forward { (&from, &to) } else { (&to, &from) };
     crate::backup::mark(dest)?;
-    shift(&mut tx, src, dest, &roots, &mut Vec::new())?;
+    shift(&mut tx, src, dest, &roots, &mut vec![])?;
     tx.journal["state"] = json!(if forward { "applied" } else { "undone" });
     if let Some(fields) = tx.journal.as_object_mut() {
         fields.remove("error");
@@ -2618,7 +2618,7 @@ mod tests {
         crate::backup::begin_moving(&env, &id, true).unwrap();
         point_copy(&env, &from).unwrap();
         let mut tx = Tx::resume(&env, journal.clone(), file.clone());
-        shift(&mut tx, &to, &from, &roots, &mut Vec::new()).unwrap();
+        shift(&mut tx, &to, &from, &roots, &mut vec![]).unwrap();
         drop(tx);
         assert_eq!(settle_copy(&env).unwrap(), None, "an Undo is in the Log already");
         assert_eq!(read_journal(&file).unwrap()["state"], "undone");

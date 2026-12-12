@@ -35,13 +35,13 @@ fn absolute_path(path: &Path) -> Option<PathBuf> {
 
 fn host_env_overrides_from(get: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, Option<OsString>)> {
     let Some(appdir) = get("APPDIR").and_then(|value| absolute_path(Path::new(&value))) else {
-        return Vec::new();
+        return vec![];
     };
     if appdir.parent().is_none() {
-        return Vec::new();
+        return vec![];
     }
     let bundled = |path: &Path| absolute_path(path).is_some_and(|path| path.starts_with(&appdir));
-    let mut overrides = Vec::new();
+    let mut overrides = vec![];
     for key in [
         "PATH",
         "LD_LIBRARY_PATH",
@@ -214,7 +214,7 @@ fn outcome(program: &str, status: ExitStatus, output: File, errors: File) -> Res
     use std::io::{Read, Seek, SeekFrom};
     let mut file = if status.success() { output } else { errors };
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     file.take(16_000_000).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     if status.success() {
         Ok(bytes)

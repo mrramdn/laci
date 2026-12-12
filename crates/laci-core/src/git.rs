@@ -116,7 +116,7 @@ fn filter_overrides(listing: &str, scoped: bool) -> Result<Vec<String>> {
             foreign.insert(key);
         }
     }
-    let mut out = Vec::new();
+    let mut out = vec![];
     let mut names = BTreeSet::new();
     for key in foreign {
         let name = filter_name(key).unwrap_or_default();

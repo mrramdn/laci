@@ -176,7 +176,7 @@ fn the_git_that_makes_a_project_keeps_its_hooks_and_asks_nothing() {
     let hooks = "core.hooksPath=/dev/null";
     let events: Vec<Value> =
         fs::read_to_string(&trace).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
-    let mut made = Vec::new();
+    let mut made = vec![];
     for start in events.iter().filter(|event| event["event"] == "start") {
         let argv: Vec<&str> = start["argv"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         // Laci's own calls, not a Git that Git started.

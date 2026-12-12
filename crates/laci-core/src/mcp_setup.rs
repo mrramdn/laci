@@ -253,7 +253,7 @@ pub fn apply(env: &Env, provider: &Provider, remove: bool) -> Result<Value> {
 /// One status per connected agent that keeps MCP servers.
 pub fn statuses(env: &Env) -> Value {
     let known = providers::all(env);
-    let mut out: Vec<Value> = Vec::new();
+    let mut out: Vec<Value> = vec![];
     for connector in crate::agents::connectors(env, &crate::config::load(env)) {
         let Some(provider) = known.iter().find(|p| connector["provider"] == p.id.as_str()) else { continue };
         if provider.mcp.is_some() && !out.iter().any(|status| status["provider"] == provider.id.as_str()) {
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     #[ignore = "starts the installed agent CLIs"]
     fn real_agents_take_and_drop_the_server_in_a_throwaway_home() {
-        let mut checked = Vec::new();
+        let mut checked = vec![];
         for provider in providers::builtins() {
             if located(&provider.command).is_none() {
                 continue;

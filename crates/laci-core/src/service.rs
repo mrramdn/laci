@@ -1375,7 +1375,7 @@ impl Service {
     }
     /// Optional shallow discovery. Opening Settings never walks Home or selects suggestions.
     fn discover_roots(&self) -> Result<Value> {
-        let mut candidates = Vec::new();
+        let mut candidates = vec![];
         let mut inspected = 0usize;
         let started = Instant::now();
         for entry in fs::read_dir(&self.env.home)

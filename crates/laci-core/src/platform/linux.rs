@@ -172,7 +172,7 @@ pub fn terminal_script_args(app: &str, cwd: &Path, cmd: Option<&str>, confirm: b
         "konsole" => vec!["--workdir".into(), d],
         "alacritty" => vec!["--working-directory".into(), d],
         "wezterm" => vec!["start".into(), "--cwd".into(), d],
-        _ => Vec::new(),
+        _ => vec![],
     };
     if let Some(cmd) = cmd {
         args.push(if app == "wezterm" || app == "gnome-terminal" { "--" } else { "-e" }.into());

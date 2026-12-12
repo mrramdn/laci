@@ -64,7 +64,7 @@ pub struct Plan {
 }
 impl Plan {
     pub fn preview(&self) -> Value {
-        let mut missing = Vec::new();
+        let mut missing = vec![];
         for program in [&self.program, &self.runtime].into_iter().filter(|s| !s.is_empty()) {
             if !available(program) {
                 missing.push(program.clone());
@@ -195,7 +195,7 @@ fn drain(file: &mut File, offset: &mut u64, progress: &dyn Fn(&str)) -> Result<(
     if end > *offset {
         // Reading the latest output stays bounded even when a noisy generator floods stdout.
         file.seek(SeekFrom::Start((*offset).max(end.saturating_sub(32_768)))).map_err(|e| e.to_string())?;
-        let mut bytes = Vec::new();
+        let mut bytes = vec![];
         (&mut *file).take(32_768).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         *offset = end;
         progress(&String::from_utf8_lossy(&bytes));

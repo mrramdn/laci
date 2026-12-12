@@ -202,7 +202,7 @@ pub(crate) fn is_log(path: &Path) -> bool {
 /// How many bytes the packed file `path` holds once unpacked, as its frame header says.
 pub(crate) fn content_size(path: &Path) -> Option<u64> {
     let file = platform::open_nofollow(path).ok()?;
-    let mut head = Vec::new();
+    let mut head = vec![];
     file.take(HEADER).read_to_end(&mut head).ok()?;
     zstd::zstd_safe::get_frame_content_size(&head).ok().flatten()
 }
@@ -405,7 +405,7 @@ fn convert_one(plain: &Path, target: &Path) -> Result<(u64, u64)> {
 /// run, under the change lock, writes these, so none of them is in use. Folders a move set aside or copied into
 /// (`.laci-move-…`) stay: one can hold the only copy of a chat, and finishing that move puts it right.
 pub(crate) fn remove_leftovers(env: &Env, root: &Path) {
-    let mut found = Vec::new();
+    let mut found = vec![];
     for dir in connector_dirs(env, root) {
         let mut walk = walkdir::WalkDir::new(&dir).follow_links(false).into_iter();
         while let Some(entry) = walk.next() {

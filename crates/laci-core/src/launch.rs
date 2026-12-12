@@ -166,7 +166,7 @@ fn resolve_with_capabilities(
             return Err("That effort is not supported for the selected model; use Default".into());
         }
     }
-    let mut args = Vec::new();
+    let mut args = vec![];
     if let Some(id) = &r.session_id {
         args.extend(providers::fill(&provider.resume, "id", id));
     } else if r.continue_last {
@@ -364,7 +364,7 @@ fn codex_models(env: &Env) -> Result<Value> {
         let deadline = Instant::now() + Duration::from_secs(12);
         let mut buffer = String::new();
         let mut bytes = 0;
-        let mut models = Vec::new();
+        let mut models = vec![];
         let mut page_id = 2u64;
         while Instant::now() < deadline && bytes < 2 * 1024 * 1024 {
             let n = reader

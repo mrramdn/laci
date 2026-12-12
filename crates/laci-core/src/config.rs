@@ -85,7 +85,7 @@ pub fn save(env: &Env, c: &Value) -> Result<()> {
 }
 pub fn validate_roots(env: &Env, roots: &Value) -> Result<Value> {
     let array = roots.as_array().ok_or("Pick folders to scan")?;
-    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    let mut roots: Vec<std::path::PathBuf> = vec![];
     for value in array {
         let raw = value.as_str().ok_or("Invalid folder")?;
         let requested = paths::expand(raw.trim(), &env.home);

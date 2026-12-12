@@ -66,7 +66,7 @@ fn read_activity(env: &Env) -> Vec<Value> {
     if f.seek(SeekFrom::Start(offset)).is_err() {
         return vec![];
     }
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     if f.read_to_end(&mut bytes).is_err() {
         return vec![];
     }

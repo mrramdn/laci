@@ -31,7 +31,7 @@ pub fn strip_md(s: &str) -> String {
 }
 pub fn section(text: &str, name: &str) -> Option<String> {
     let mut found = false;
-    let mut lines = Vec::new();
+    let mut lines = vec![];
     for line in text.lines() {
         if found && line.starts_with("# ") {
             break;
@@ -114,8 +114,8 @@ pub fn tasks(dir: &Path) -> Value {
         }
     }
     let mut result = json!({"meta":{},"tasks":[],"taskFiles":[],"sidecar":false});
-    let mut all = Vec::new();
-    let mut summaries = Vec::new();
+    let mut all = vec![];
+    let mut summaries = vec![];
     for name in names {
         let path = dir.join(&name);
         if path.canonicalize().is_ok_and(|p| !p.starts_with(dir.canonicalize().unwrap_or_else(|_| dir.to_owned()))) {
@@ -132,10 +132,10 @@ pub fn tasks(dir: &Path) -> Value {
                 result["summary"] = json!(strip_md(&s));
             }
         }
-        let mut headings: Vec<(usize, String)> = Vec::new();
+        let mut headings: Vec<(usize, String)> = vec![];
         let mut todo = 0;
         let mut fence = Fence::default();
-        let mut found = Vec::new();
+        let mut found = vec![];
         for (index, line) in text.lines().enumerate() {
             if fence.skip(line) {
                 continue;
@@ -206,7 +206,7 @@ pub fn git_info(dir: &Path) -> Option<Value> {
     let status = repo.status();
     let head = status.first().map(String::as_str).unwrap_or_default();
     let upstream = head.split("...").nth(1).and_then(|s| s.split_whitespace().next()).unwrap_or_default();
-    let mut remotes = Vec::new();
+    let mut remotes = vec![];
     for line in repo.read(&["remote", "-v"]).lines() {
         let cols: Vec<_> = line.split_whitespace().collect();
         if cols.len() < 3 || cols[2] != "(fetch)" {
@@ -417,9 +417,9 @@ fn readme(dir: &Path) -> Option<Value> {
     let raw = files::text(&file.path())?;
     let mut title = String::new();
     // The first paragraph of text, all its lines: a README wraps its lines by hand as often as not.
-    let mut paragraph: Vec<&str> = Vec::new();
+    let mut paragraph: Vec<&str> = vec![];
     let mut ended = false;
-    let mut sections = Vec::new();
+    let mut sections = vec![];
     let mut fence = Fence::default();
     let mut started = false;
     for line in raw.lines() {
@@ -495,7 +495,7 @@ fn stack(dir: &Path) -> Value {
             }
         }
     }
-    let mut labels = Vec::new();
+    let mut labels = vec![];
     for (dep, label) in [
         ("next", "Next.js"),
         ("nuxt", "Nuxt"),
@@ -676,7 +676,7 @@ fn stack(dir: &Path) -> Value {
     .filter(|(f, _)| dir.join(f).exists())
     .map(|(_, l)| l)
     .collect();
-    let mut ci = Vec::new();
+    let mut ci = vec![];
     if dir.join(".github/workflows").is_dir() {
         ci.push("GitHub Actions");
     }
@@ -826,7 +826,7 @@ pub fn project(env: &Env, dir: &Path) -> Result<Value> {
             }
         }
     }
-    let mut parts = Vec::new();
+    let mut parts = vec![];
     heavy(dir, dir, 0, &mut parts);
     parts.sort_by_key(|p| std::cmp::Reverse(p["bytes"].as_u64().unwrap_or_default()));
     let reclaimable = parts.iter().map(|p| p["bytes"].as_u64().unwrap_or_default()).sum::<u64>();

@@ -67,7 +67,7 @@ fn copy_folder(snapshot: &Value) -> Option<&Path> {
 /// A drive that holds home never comes and goes, so nothing at home or above it is watched.
 fn copy_watches(env: &Env, copy: &Path) -> Vec<PathBuf> {
     use std::os::unix::fs::MetadataExt;
-    let mut out = Vec::new();
+    let mut out = vec![];
     let device = |path: &Path| std::fs::metadata(path).ok().filter(|meta| meta.is_dir()).map(|meta| meta.dev());
     let mut top = copy.to_path_buf();
     if let Some(dev) = device(copy) {

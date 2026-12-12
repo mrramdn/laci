@@ -529,7 +529,7 @@ fn startup_design(design: &str, configured: bool) -> &'static str {
 /// config.json is only compared, never copied into the script. Tauri keeps this script from when the window was
 /// built, so after a switch and a reload it is stale: the page asks for `prefs` to know the saved choices.
 fn init_script(theme: &str, design: &str, configured: bool) -> String {
-    let mut set = Vec::new();
+    let mut set = vec![];
     if let Some(theme) = ["light", "dark"].into_iter().find(|t| *t == theme) {
         set.push(("theme", theme));
     }

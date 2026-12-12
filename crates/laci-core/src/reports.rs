@@ -90,7 +90,7 @@ struct Candidate {
 
 /// Report files directly in the folder, newest first by name date and mtime, before any is read.
 fn candidates(dir: &Path) -> (Vec<Candidate>, usize) {
-    let mut out = Vec::new();
+    let mut out = vec![];
     for entry in fs::read_dir(dir).into_iter().flatten().take(ENTRIES).filter_map(|e| e.ok()) {
         let Ok(name) = entry.file_name().into_string() else { continue };
         // The entry's own type: a link is not followed, so it is never a report.
@@ -158,7 +158,7 @@ fn starts_like_path(text: &str) -> bool {
 /// Paths named in a header field. A path in backticks may hold spaces; elsewhere words and punctuation
 /// separate them, and a web address or a branch name is never a path.
 fn path_tokens(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
+    let mut tokens = vec![];
     let mut rest = String::new();
     let mut last = 0;
     for c in TICKS.captures_iter(text) {
@@ -203,11 +203,11 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
         lines.drain(..end + 2);
     }
     let mut title = None;
-    let mut fields: Vec<(String, String)> = Vec::new();
+    let mut fields: Vec<(String, String)> = vec![];
     let mut in_header = true;
     let mut fence = readers::Fence::default();
     let mut section = String::new();
-    let mut summary: Vec<&str> = Vec::new();
+    let mut summary: Vec<&str> = vec![];
     let mut summary_seen = false;
     let mut open: Option<Vec<&str>> = None;
     for line in lines {
@@ -222,7 +222,7 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
                 "summary".into()
             } else if heading == "open" || heading.starts_with("open ") {
                 // A later Open section replaces an earlier one: reports that grow keep their newest state.
-                open = Some(Vec::new());
+                open = Some(vec![]);
                 "open".into()
             } else {
                 String::new()
@@ -497,7 +497,7 @@ fn add_entry(text: &mut String, entry: &str) {
 /// One entry per bullet or numbered line; indented lines belong to the entry above. A section without a
 /// list counts each paragraph as one entry.
 fn open_items(lines: &[&str]) -> Vec<String> {
-    let mut items: Vec<String> = Vec::new();
+    let mut items: Vec<String> = vec![];
     let mut current: Option<String> = None;
     let mut paragraph = false;
     for line in lines {
@@ -630,7 +630,7 @@ impl Linker {
             } else if worked.len() == 1 {
                 worked.clone()
             } else {
-                Vec::new()
+                vec![]
             };
             for project in about {
                 let entry = &mut by[project.as_str()];
@@ -805,7 +805,7 @@ fn search_until(env: &Env, snapshot: &Value, ids: &[&str], query: &str, limit: u
     let dir = scanned_folder(env, snapshot)?;
     let started = Instant::now();
     let mut budget: u64 = 64 * 1024 * 1024;
-    let mut hits = Vec::new();
+    let mut hits = vec![];
     for id in ids {
         if hits.len() >= limit {
             break;

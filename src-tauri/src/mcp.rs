@@ -884,7 +884,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             std::cmp::Reverse(string(&b["lastActivity"], "at")),
         ))
     });
-    let mut items = Vec::new();
+    let mut items = vec![];
     if kind.is_empty() || kind == "todo" {
         for n in &nodes {
             for t in array(&n["tasks"]).iter().filter(|t| t["done"] == false) {
@@ -1382,7 +1382,7 @@ mod tests {
                 "validation":{"projects":[format!("{home}/project/gone")],"roots":[{"path":format!("{home}/project"),"online":true}],
                     "sources":files.iter().enumerate().map(|(i, f)| json!({"path":f,"identity":hash(i)})).collect::<Vec<_>>()}})
         };
-        let mut out = Vec::new();
+        let mut out = vec![];
         for i in 0..2 {
             let (old, new) = (format!("{home}/project/old{i}"), format!("{home}/project/_archive/p{i}"));
             out.push(json!({"id":format!("reconnect:-home-me-project-old{i}"),"category":"reconnect","confidence":"high",
@@ -1703,7 +1703,7 @@ mod tests {
         assert_eq!(reports["more"], false);
         // Tidy up: every suggestion once, in the scan's order, 30 to a page, and each page small enough to read.
         let offered = array(&service.current.as_ref().unwrap()["proposals"]);
-        let mut listed = Vec::new();
+        let mut listed = vec![];
         let mut offset = 0;
         loop {
             let page = call(&mut service, "tidy_suggestions", &json!({"offset":offset})).unwrap();
@@ -1730,7 +1730,7 @@ mod tests {
         assert_eq!(group["ops"][0]["kind"], "move");
         // Its preview in apply_suggestion lists all 500 operations, a page at a time, without the review token.
         let full = offered.iter().find(|p| p["id"] == group["id"]).unwrap();
-        let mut ops = Vec::new();
+        let mut ops = vec![];
         loop {
             let plan = preview(full, &json!({"offset":ops.len()}));
             let size = serde_json::to_string(&plan).unwrap().len();

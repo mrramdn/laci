@@ -100,7 +100,7 @@ pub(crate) fn prepare(env: &Env, snapshot: &Value, proposal: &mut Value) {
         return;
     }
     let check = (|| -> Result<Value> {
-        let mut projects = Vec::new();
+        let mut projects = vec![];
         let ownership = |history: &Value| -> Result<Vec<PathBuf>> {
             if history["ownershipComplete"] != true {
                 return Err("Laci couldn't read all of this history, so it won't clean it up".into());

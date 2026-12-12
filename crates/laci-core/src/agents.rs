@@ -53,7 +53,7 @@ fn same_store(a: &Value, b: &Value) -> bool {
 }
 pub fn connectors(env: &Env, cfg: &Value) -> Vec<Value> {
     let builtins = catalog(env);
-    let mut out = Vec::new();
+    let mut out = vec![];
     // Explicit custom configuration wins when a newly offered builtin uses the same store.
     for custom in cfg["custom"].as_array().into_iter().flatten() {
         let Ok(mut c) = crate::config::validate_connector(env, custom) else { continue };
@@ -420,7 +420,7 @@ pub(crate) fn first_location(path: &Path, field: &str) -> Option<PathBuf> {
 /// Every folder the log `path` names in `field`, each once, read as [`first_location`] reads, and whether that was
 /// the whole log: a log that holds the chats of several folders, as Antigravity's one history does.
 pub(crate) fn locations(path: &Path, field: &str) -> (Vec<PathBuf>, bool) {
-    let mut found: Vec<PathBuf> = Vec::new();
+    let mut found: Vec<PathBuf> = vec![];
     let whole = named_folders(path, field, |folder| {
         if !found.contains(&folder) {
             found.push(folder);
@@ -444,7 +444,7 @@ fn records_from(path: &Path, tail: bool, mut read: impl FnMut(Value)) -> bool {
     if file.seek(SeekFrom::Start(skip)).is_err() {
         return false;
     }
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     if (&mut file).take(METADATA_BYTES).read_to_end(&mut bytes).is_err() {
         return false;
     }
@@ -547,7 +547,7 @@ const READER: u64 = 3;
 fn probe(file: &mut fs::File, offset: u64) -> Option<String> {
     let start = offset.saturating_sub(256);
     file.seek(SeekFrom::Start(start)).ok()?;
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     (&mut *file).take(offset - start).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 == offset - start).then(|| format!("{:x}", Sha256::digest(&bytes)))
 }
@@ -603,7 +603,7 @@ impl Pass {
     /// still being written, or this pass has read [`PASS_BYTES`]. True when the log ended.
     fn lines(&mut self, mut reader: impl std::io::BufRead, provider: &str, facts: &mut Value) -> bool {
         let start = self.offset;
-        let mut line = Vec::new();
+        let mut line = vec![];
         while self.offset - start < PASS_BYTES {
             line.clear();
             match reader.read_until(b'\n', &mut line) {
@@ -979,7 +979,7 @@ fn title_index(path: &Path) -> Value {
 
 fn regular_files(env: &Env, dir: &Path, ext: &str) -> Vec<PathBuf> {
     if !safe(env, dir) {
-        return Vec::new();
+        return vec![];
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && entry.path().to_string_lossy().ends_with(ext))
@@ -1000,7 +1000,7 @@ fn claude_log(dir: &Path, path: &Path) -> bool {
 pub fn memory_files(dir: &Path) -> Vec<PathBuf> {
     let memory = dir.join("memory");
     if !fs::symlink_metadata(&memory).is_ok_and(|meta| meta.is_dir()) {
-        return Vec::new();
+        return vec![];
     }
     files::entries(&memory)
         .into_iter()
@@ -1065,7 +1065,7 @@ pub fn moved_paths(text: &str, from: &Path, to: &Path, home: &Path) -> Option<St
 
 /// The logs `read_all` reads, as `claude_dirs`, the `cwd` stores and `read_backup` find them.
 fn jobs(env: &Env, on: &[Value]) -> Vec<Job> {
-    let mut jobs = Vec::new();
+    let mut jobs = vec![];
     let root = env.home.join(".claude/projects");
     if on.iter().any(|c| c["provider"] == "claude" || c["id"] == "claude") && safe(env, &root) {
         for entry in files::entries(&root) {
@@ -1120,7 +1120,7 @@ fn claude_dirs(env: &Env, cache: &mut Cache) -> BTreeMap<String, Value> {
         }
         let mut bytes = 0u64;
 
-        let mut sessions = Vec::new();
+        let mut sessions = vec![];
         let mut counts: BTreeMap<String, u64> = BTreeMap::new();
         let mut complete = true;
         for (index, entry) in walkdir::WalkDir::new(&dir).follow_links(false).into_iter().enumerate() {
@@ -1273,7 +1273,7 @@ type BackupFile = (String, String, PathBuf, PathBuf, PathBuf);
 /// move of the copy that stopped part-way is finished, part of it is still in the folder it was moving from, and is
 /// listed from there.
 fn backup_files(env: &Env, on: &[Value]) -> Vec<BackupFile> {
-    let mut out: Vec<BackupFile> = Vec::new();
+    let mut out: Vec<BackupFile> = vec![];
     // A copy whose folder isn't there now, as on a drive that isn't connected, lists nothing.
     for copy in crate::backup::dirs(env) {
         backup_files_in(env, on, &copy, &mut out);
@@ -1315,7 +1315,7 @@ fn backup_files_in(env: &Env, on: &[Value], copy: &Path, out: &mut Vec<BackupFil
 /// outside home, so each must stay inside it, with no link on the way; what a run that stopped left is skipped.
 fn copied_logs(root: &Path, dir: &Path) -> Vec<PathBuf> {
     if !crate::backup::inside(root, dir) || !dir.is_dir() {
-        return Vec::new();
+        return vec![];
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && crate::backup::is_log(entry.path()))
@@ -1671,7 +1671,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let env = Env::for_home(home.path().to_owned());
         let root = env.home.join(".claude/projects").join(paths::enc(env.home.to_str().unwrap()));
-        let mut logs = Vec::new();
+        let mut logs = vec![];
         for i in 0..6 {
             let id = format!("12345678-1234-1234-1234-12345678900{i}");
             let log = root.join(format!("{id}.jsonl"));

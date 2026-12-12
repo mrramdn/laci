@@ -6,10 +6,12 @@ use std::{
     io::{Read, Seek, SeekFrom},
     path::Path,
     process::Stdio,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{atomic::{AtomicBool, Ordering}, LazyLock},
     thread,
     time::{Duration, Instant},
 };
+
+static VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$").unwrap());
 
 pub fn recipes(env: &Env) -> Vec<Value> {
     let mut recipes = vec![
@@ -22,8 +24,7 @@ fn validate(r: &Value) -> Result<Value> {
     let name = r["name"].as_str().unwrap_or_default().trim();
     let id = r["id"].as_str().unwrap_or_default();
     let program = r["program"].as_str().unwrap_or_default();
-    let simple = regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$").unwrap();
-    if name.is_empty() || name.len() > 100 || !simple.is_match(id) || id == "vite" || !simple.is_match(program) {
+    if name.is_empty() || name.len() > 100 || !VALIDATION_REGEX.is_match(id) || id == "vite" || !VALIDATION_REGEX.is_match(program) {
         return Err("Recipe needs a name, a unique ID (other than vite), and a program name".into());
     }
     let args = r["args"].as_array().ok_or("Recipe args must be an array of strings")?;
@@ -34,7 +35,7 @@ fn validate(r: &Value) -> Result<Value> {
         return Err("Recipe args must include {name} and contain at most 50 arguments".into());
     }
     let runtime = r["runtime"].as_str().unwrap_or_default();
-    if !runtime.is_empty() && !simple.is_match(runtime) {
+    if !runtime.is_empty() && !VALIDATION_REGEX.is_match(runtime) {
         return Err("Use a runtime program name".into());
     }
     Ok(

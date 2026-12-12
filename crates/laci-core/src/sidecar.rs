@@ -8,12 +8,22 @@ use std::{
     fs,
     ops::Range,
     path::{Path, PathBuf},
+    sync::LazyLock,
     time::Duration,
 };
 
 pub const SIDECAR: &str = ".laci.md";
 const TEMPLATE: &str = "---\n---\n\n## Next\n\n## Notes\n";
 const CRLF: &str = "\r\n";
+
+static FRONTMATTER_REGEX: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"\A---\r?\n((?:[\s\S]*?\r?\n)??)---(?:\r?\n)?").expect("valid frontmatter regex"));
+static HEADING_REGEX: LazyLock<regex::Regex> =
+    LazyLock::new(|| Regex::new(r"^#{1,2}\s").unwrap());
+static DATE_REGEX: LazyLock<regex::Regex> =
+    LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap());
+static CHECKBOX_REGEX: LazyLock<regex::Regex> =
+    LazyLock::new(|| Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap());
 
 /// The line ending most of a file's lines use. CRLF has to have more of them than LF; a file with no lines, or
 /// with as many of each, counts as LF.
@@ -24,8 +34,7 @@ fn ending(text: &str) -> &'static str {
 /// The frontmatter's fields and the body after it. The block closes at a `---` that starts a line, as `parse_meta`
 /// reads it, so a value such as `summary: v1 --- v2` stays whole.
 fn split(text: &str) -> (Vec<String>, String) {
-    let re = Regex::new(r"\A---\r?\n((?:[\s\S]*?\r?\n)??)---(?:\r?\n)?").expect("valid frontmatter regex");
-    if let Some(c) = re.captures(text) {
+    if let Some(c) = FRONTMATTER_REGEX.captures(text) {
         (c[1].lines().map(str::to_owned).collect(), text[c.get(0).unwrap().end()..].into())
     } else {
         (vec![], text.into())
@@ -43,7 +52,7 @@ fn bare(line: &str) -> &str {
 fn section(lines: &[String], name: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|l| l.strip_prefix("##").is_some_and(|s| s.trim().eq_ignore_ascii_case(name)))?;
     let end = (start + 1..lines.len())
-        .find(|&i| Regex::new(r"^#{1,2}\s").unwrap().is_match(bare(&lines[i])))
+        .find(|&i| HEADING_REGEX.is_match(bare(&lines[i])))
         .unwrap_or(lines.len());
     Some((start, end))
 }
@@ -102,7 +111,7 @@ pub(crate) fn valid_meta(key: &str, value: &str) -> bool {
     match key {
         "status" => ["", "active", "idle", "dormant", "idea", "paused", "done", "archived"].contains(&value),
         "priority" => ["", "high", "medium", "low"].contains(&value),
-        "deadline" => value.is_empty() || Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap().is_match(value),
+        "deadline" => value.is_empty() || DATE_REGEX.is_match(value),
         "client" => value.chars().count() <= 80 && !value.contains(['\n', '\r']),
         // Where an archived project came from, and the day it was archived, so it can be put back.
         "archivedFrom" => {
@@ -112,7 +121,7 @@ pub(crate) fn valid_meta(key: &str, value: &str) -> bool {
                     && (value.starts_with('/') || value == "~" || value.starts_with("~/"))
                     && reads_back(key, value)
         }
-        "archivedAt" => value.is_empty() || Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap().is_match(value),
+        "archivedAt" => value.is_empty() || DATE_REGEX.is_match(value),
         // Checks muted for this project: issue codes, comma separated.
         "quiet" => {
             value.len() <= 200
@@ -199,8 +208,8 @@ pub fn set_notes(dir: &Path, text: &str) -> Result<()> {
         join(fm, &lines.join("\n"), eol)
     })
 }
-fn locate(lines: &[&str], line: usize, text: &str, re: &Regex) -> Result<usize> {
-    let same = |s: &str| re.captures(s).is_some_and(|c| readers::strip_md(&c[4]) == text);
+fn locate(lines: &[&str], line: usize, text: &str) -> Result<usize> {
+    let same = |s: &str| CHECKBOX_REGEX.captures(s).is_some_and(|c| readers::strip_md(&c[4]) == text);
     if line > 0 && lines.get(line - 1).is_some_and(|s| same(s)) {
         return Ok(line - 1);
     }
@@ -224,7 +233,6 @@ pub(crate) struct Checkbox {
 fn checkboxes(file: &Path, text: &str) -> Result<Vec<Checkbox>> {
     plain_path(file)?;
     let source = fs::read_to_string(file).map_err(|e| e.to_string())?;
-    let re = Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap();
     // The same fences as the to-do reader, so a checkbox is found on the line it was listed from.
     let mut fence = readers::Fence::default();
     let mut matches = source
@@ -234,7 +242,7 @@ fn checkboxes(file: &Path, text: &str) -> Result<Vec<Checkbox>> {
             if fence.skip(line) {
                 return None;
             }
-            let captures = re.captures(line)?;
+            let captures = CHECKBOX_REGEX.captures(line)?;
             (readers::strip_md(&captures[4]) == text).then_some(Checkbox {
                 line: at + 1,
                 occurrence: 0,
@@ -304,13 +312,12 @@ pub(crate) fn restore_check(
                 .into(),
         );
     }
-    let re = Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap();
     let line = context.raw.strip_suffix('\n').unwrap_or(&context.raw);
     let valid = !line.contains('\n')
         && source.is_char_boundary(context.offset)
         && (context.offset == 0 || source.as_bytes().get(context.offset - 1) == Some(&b'\n'))
         && (context.raw.ends_with('\n') || context.offset == source.len())
-        && re.captures(line).is_some_and(|captures| {
+        && CHECKBOX_REGEX.captures(line).is_some_and(|captures| {
             readers::strip_md(&captures[4]) == text && captures[2].eq_ignore_ascii_case("x") == done
         });
     if !valid {
@@ -324,9 +331,8 @@ pub fn toggle_check(file: &Path, line: usize, text: &str, done: bool) -> Result<
     plain_path(file)?;
     let src = fs::read_to_string(file).map_err(|e| e.to_string())?;
     let mut lines = src.split('\n').collect::<Vec<_>>();
-    let re = Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap();
-    let at = locate(&lines, line, text, &re)?;
-    let c = re.captures(lines[at]).unwrap();
+    let at = locate(&lines, line, text)?;
+    let c = CHECKBOX_REGEX.captures(lines[at]).unwrap();
     let changed = format!("{}{}{}{}", &c[1], if done { "x" } else { " " }, &c[3], &c[4]);
     lines[at] = &changed;
     files::replace(file, lines.join("\n").as_bytes())
@@ -340,9 +346,8 @@ pub(crate) fn edit_check(file: &Path, line: usize, text: &str, to: &str) -> Resu
     plain_path(file)?;
     let src = fs::read_to_string(file).map_err(|e| e.to_string())?;
     let mut lines = src.split('\n').collect::<Vec<_>>();
-    let re = Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap();
-    let at = locate(&lines, line, text, &re)?;
-    let c = re.captures(lines[at]).unwrap();
+    let at = locate(&lines, line, text)?;
+    let c = CHECKBOX_REGEX.captures(lines[at]).unwrap();
     // The `\r` of a CRLF line is part of the text the pattern captured.
     let (before, cr) = c[4].strip_suffix('\r').map_or((&c[4], ""), |before| (before, "\r"));
     let before = before.to_owned();
@@ -358,8 +363,7 @@ pub(crate) fn delete_check_with_context(file: &Path, line: usize, text: &str) ->
     plain_path(file)?;
     let src = fs::read_to_string(file).map_err(|e| e.to_string())?;
     let lines = src.split('\n').collect::<Vec<_>>();
-    let re = Regex::new(r"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$").unwrap();
-    let at = locate(&lines, line, text, &re)?;
+    let at = locate(&lines, line, text)?;
     let offset: usize = lines[..at].iter().map(|line| line.len() + 1).sum();
     let mut end = offset + lines[at].len();
     if src.as_bytes().get(end) == Some(&b'\n') {

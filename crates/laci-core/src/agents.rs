@@ -4,6 +4,8 @@ use std::{
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
+#[cfg(test)]
+use std::fmt::Write;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -1563,7 +1565,7 @@ mod tests {
             payload["cwd"] = json!(abs("/projects/old"));
             let mut text = format!("{}\n", json!({"type":"session_meta","payload":payload}));
             text.push_str(&"{}\n".repeat(METADATA_RECORDS));
-            text.push_str(&format!("{}\n", json!({"type":"session_meta","payload":{"cwd":abs("/projects/latest")}})));
+            let _ = write!(&mut text, "{}\n", json!({"type":"session_meta","payload":{"cwd":abs("/projects/latest")}}));
             fs::write(&log, text).unwrap();
             let facts = session_facts(&log, "codex");
             assert_eq!(facts["cwd"], abs("/projects/latest"));
@@ -1591,7 +1593,7 @@ mod tests {
                 };
                 let mut text = head.iter().map(|v| format!("{v}\n")).collect::<String>();
                 if boundary == "bytes" {
-                    text.push_str(&format!("{}\n", json!({"padding":"x".repeat(1024 * 1024)})).repeat(9));
+                    let _ = write!(&mut text, "{}\n", json!({"padding":"x".repeat(1024 * 1024)}).repeat(9));
                 } else {
                     text.push_str(&"{}\n".repeat(METADATA_RECORDS));
                 }
@@ -1600,7 +1602,7 @@ mod tests {
                 } else {
                     json!({"type":"custom-title","customTitle":"Renamed late","cwd":abs("/projects/latest")})
                 };
-                text.push_str(&format!("{tail}\n"));
+                let _ = write!(&mut text, "{tail}\n");
                 fs::write(&log, text).unwrap();
                 let facts = session_facts(&log, provider);
                 assert_eq!(facts["cwd"], abs("/projects/latest"), "{provider}/{boundary}");

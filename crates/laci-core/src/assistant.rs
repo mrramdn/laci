@@ -9,7 +9,7 @@ use crate::{
 };
 use chrono::{Local, NaiveDate};
 use serde_json::Value;
-use std::path::Path;
+use std::{fmt::Write, path::Path};
 
 fn projects(snapshot: &Value) -> impl Iterator<Item = &Value> {
     snapshot["nodes"]
@@ -88,7 +88,7 @@ pub fn work_on(env: &Env, snapshot: &Value, node: &Value, task: &Value) -> Strin
         task["line"]
     );
     if !string(task, "section").is_empty() {
-        out.push_str(&format!(", under \"{}\"", string(task, "section")));
+        let _ = write!(&mut out, ", under \"{}\"", string(task, "section"));
     }
     out.push('.');
     let meta = &node["meta"];
@@ -98,7 +98,7 @@ pub fn work_on(env: &Env, snapshot: &Value, node: &Value, task: &Value) -> Strin
         .map(|(key, label)| format!("{label} {}", string(meta, key)))
         .collect::<Vec<_>>();
     if !facts.is_empty() {
-        out.push_str(&format!(" The project's {}.", facts.join(", ")));
+        let _ = write!(&mut out, " The project's {}.", facts.join(", "));
     }
     let reports = array(&snapshot["reports"])
         .iter()
@@ -114,19 +114,19 @@ pub fn work_on(env: &Env, snapshot: &Value, node: &Value, task: &Value) -> Strin
         })
         .collect::<Vec<_>>();
     if !reports.is_empty() {
-        out.push_str(&format!(
+        let _ = write!(&mut out, 
             "\n\nReports from earlier sessions in this project, newest first. Read them if the to-do needs \
 their context:\n{}",
             reports.join("\n")
-        ));
+        );
     }
-    out.push_str(&format!(
+    let _ = write!(&mut out, 
         "\n\nFirst check where things stand: part of it may be done already. Ask me before anything destructive or \
 outward-facing, such as deleting, pushing, deploying or sending messages. If it turns out to be several things, \
 say so, and split it with Laci's edit_task and add_next_step. When it is done, tick it in Laci: complete_task \
 with project \"{path}\" and text \"{}\".",
         string(task, "text")
-    ));
+    );
     out
 }
 

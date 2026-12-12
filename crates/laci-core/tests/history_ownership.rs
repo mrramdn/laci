@@ -1,7 +1,7 @@
 //! A bounded display snapshot must never authorize removing shared or unverified history.
 use laci_core::{config, env::Env, ops, paths, scan};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{fmt::Write, fs, path::Path};
 
 fn write(path: &Path, bytes: impl AsRef<[u8]>) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -158,7 +158,9 @@ fn bounded_and_malformed_history_never_authorizes_cleanup() {
             };
             match case {
                 "records" => text.push_str(&"{}\n".repeat(20_000)),
-                "bytes" => text.push_str(&format!("{}\n", json!({"padding":"x".repeat(1024 * 1024)})).repeat(9)),
+                "bytes" => {
+                    let _ = write!(&mut text, "{}\n", json!({"padding":"x".repeat(1024 * 1024)})).repeat(9);
+                },
                 "unfinished" => text.push_str("{\"cwd\":\"/unfinished"),
                 "invalid" => text.push_str("broken JSON\n"),
                 _ => unreachable!(),

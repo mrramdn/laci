@@ -637,14 +637,10 @@ impl Service {
         };
         let value = self.execute_action(name, b, by)?;
         let refresh = match name {
-            "archive" | "restore" | "delete" | "move" | "undo" | "log/undo" | "setup/save" | "new" => Refresh::full(),
-            "connector/add" | "connector/remove" => Refresh { watches: true, ..Refresh::agents() },
+            "archive" | "restore" | "delete" | "move" | "undo" | "log/undo" | "setup/save" | "new" | "clean" => Refresh::full(),
+            "connector/add" | "connector/remove" | "session/delete" | "storage/free" | "apply" => Refresh { watches: true, ..Refresh::agents() },
             "apply" if matches!(apply_kind.as_deref(), Some("archive" | "trash" | "clear")) => Refresh::full(),
-            "apply" => Refresh { watches: true, ..Refresh::agents() },
-            "backup/auto" | "backup/only" | "backup/restore" | "session/keep" => Refresh::agents(),
-            "session/delete" | "storage/free" => Refresh { watches: true, ..Refresh::agents() },
-            "proposal/dismiss" => Refresh::agents(),
-            "clean" => Refresh::full(),
+            "backup/auto" | "backup/only" | "backup/restore" | "session/keep" | "proposal/dismiss" => Refresh::agents(),
             "secrets/keep-out" => Refresh { projects: BTreeSet::from([string(b, "id").into()]), ..Refresh::default() },
             "report/close" => Refresh::reports(),
             _ => Refresh::default(),

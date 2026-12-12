@@ -111,7 +111,7 @@ pub(crate) fn valid_meta(key: &str, value: &str) -> bool {
     match key {
         "status" => ["", "active", "idle", "dormant", "idea", "paused", "done", "archived"].contains(&value),
         "priority" => ["", "high", "medium", "low"].contains(&value),
-        "deadline" => value.is_empty() || DATE_REGEX.is_match(value),
+        "deadline" | "archivedAt" => value.is_empty() || DATE_REGEX.is_match(value),
         "client" => value.chars().count() <= 80 && !value.contains(['\n', '\r']),
         // Where an archived project came from, and the day it was archived, so it can be put back.
         "archivedFrom" => {
@@ -121,7 +121,6 @@ pub(crate) fn valid_meta(key: &str, value: &str) -> bool {
                     && (value.starts_with('/') || value == "~" || value.starts_with("~/"))
                     && reads_back(key, value)
         }
-        "archivedAt" => value.is_empty() || DATE_REGEX.is_match(value),
         // Checks muted for this project: issue codes, comma separated.
         "quiet" => {
             value.len() <= 200

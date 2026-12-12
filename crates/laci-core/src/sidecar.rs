@@ -202,7 +202,7 @@ pub fn set_notes(dir: &Path, text: &str) -> Result<()> {
             splice_lines(&mut lines, start + 1..end, content, eol);
         } else {
             let end = lines.len();
-            splice_lines(&mut lines, end..end, ["## Notes".into()].into_iter().chain(content).collect(), eol);
+            splice_lines(&mut lines, end..end, std::iter::once("## Notes".into()).chain(content).collect(), eol);
         }
         join(fm, &lines.join("\n"), eol)
     })

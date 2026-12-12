@@ -189,7 +189,7 @@ fn utc(text: &str) -> String {
 const SIDECAR_UNTRACKED: &str = "?? .laci.md";
 pub fn git_info(dir: &Path) -> Option<Value> {
     let inside = git::plain(dir, &["rev-parse", "--is-inside-work-tree"], Duration::from_secs(20));
-    if inside.as_deref() != Ok("true") {
+    if !matches!(inside.as_deref(), Ok("true")) {
         return None;
     }
     let repo = git::Repo::at(dir);
@@ -341,7 +341,7 @@ pub fn health(dir: &Path) -> Value {
     if let Some((version, source)) = manifest_version(dir) {
         out["release"] = json!({"version":version,"source":source});
     }
-    if git::plain(dir, &["rev-parse", "--is-inside-work-tree"], Duration::from_secs(20)).as_deref() != Ok("true") {
+    if !matches!(git::plain(dir, &["rev-parse", "--is-inside-work-tree"], Duration::from_secs(20)).as_deref(), Ok("true")) {
         return out;
     }
     let repo = git::Repo::at(dir);

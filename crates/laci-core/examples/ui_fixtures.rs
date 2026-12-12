@@ -62,7 +62,7 @@ fn run() -> Result<()> {
 /// Programs the engine starts are found on PATH. With only folders of the demo home on it, none of your own tools
 /// (`gh` asking GitHub who you are, an agent) can run, and Git can't be sent to a remote.
 fn guard(home: &Path) -> Result<()> {
-    if std::env::var("GIT_ALLOW_PROTOCOL").as_deref() != Ok("file") {
+    if !matches!(std::env::var("GIT_ALLOW_PROTOCOL").as_deref(), Ok("file")) {
         return Err("set GIT_ALLOW_PROTOCOL=file so Git can't reach the network".into());
     }
     let path = std::env::var_os("PATH").unwrap_or_default();

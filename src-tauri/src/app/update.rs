@@ -326,7 +326,7 @@ impl Updates {
     }
     /// Records how much has arrived; true when the whole percent changed and the window should hear of it.
     fn progress(&self, received: u64, total: Option<u64>) -> bool {
-        let percent = total.filter(|total| *total > 0).map(|total| (received.min(total) * 100 / total) as u8);
+        let percent = total.filter(|total| *total > 0).map(|total| (received.min(total) * 100 / total) as _);
         let mut inner = self.lock();
         if inner.phase != Phase::Downloading || inner.progress == percent {
             return false;

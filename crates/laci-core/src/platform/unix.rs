@@ -152,7 +152,7 @@ pub fn symlink(target: &Path, link: &Path) -> Result<()> {
 
 /// O_NOFOLLOW refuses a link, and O_NONBLOCK keeps a FIFO from blocking the open.
 pub fn open_nofollow(path: &Path) -> io::Result<File> {
-    OpenOptions::new().read(true).custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32).open(path)
+    OpenOptions::new().read(true).custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as _).open(path)
 }
 
 pub fn which(program: &str, path: &OsStr) -> Option<PathBuf> {
@@ -172,7 +172,7 @@ pub struct Group {
 }
 pub fn spawn_group(mut command: Command) -> io::Result<Group> {
     let child = command.process_group(0).spawn()?;
-    let leader = Pid::from_raw(child.id() as i32).ok_or_else(|| io::Error::other("Invalid generator process"))?;
+    let leader = Pid::from_raw(child.id() as _).ok_or_else(|| io::Error::other("Invalid generator process"))?;
     Ok(Group { child, leader })
 }
 impl Group {

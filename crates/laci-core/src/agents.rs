@@ -252,7 +252,7 @@ impl Cache {
                 Some((key, stamp, job, previous, work))
             })
             .collect();
-        progress.start(crate::progress::Step::History, stale.len() as u64, stale.iter().map(|s| s.4).sum());
+        progress.start(crate::progress::Step::History, stale.len() as _, stale.iter().map(|s| s.4).sum());
         let _done = progress.until_done();
         let read = |(key, stamp, job, previous, work): (String, Stamp, Job, Option<Value>, u64)| {
             let facts = job.reader.read(&job.path, previous.as_ref());
@@ -587,7 +587,7 @@ impl Pass {
             offset: state["offset"].as_u64().unwrap_or_default(),
             head: state["head"] == true,
             head_bytes: state["headBytes"].as_u64().unwrap_or_default(),
-            head_records: state["headRecords"].as_u64().unwrap_or_default() as usize,
+            head_records: state["headRecords"].as_u64().unwrap_or_default() as _,
             parsed: state["parsed"] == true,
             valid: state["valid"] == true,
             pending: false,

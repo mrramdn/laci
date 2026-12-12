@@ -63,7 +63,7 @@ pub fn text_nofollow(path: &Path, limit: u64) -> Option<String> {
     if !meta.is_file() || meta.len() > limit {
         return None;
     }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    let mut bytes = Vec::with_capacity(meta.len() as _);
     file.take(limit + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > limit {
         return None;

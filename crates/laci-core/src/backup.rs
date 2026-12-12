@@ -522,8 +522,8 @@ mod tests {
         let text = "{\"type\":\"user\"}\n".repeat(5000);
         fs::write(&src, &text).unwrap();
         let target = packed(&src);
-        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(text.len() as u64));
-        assert_eq!(content_size(&target), Some(text.len() as u64));
+        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(text.len() as _));
+        assert_eq!(content_size(&target), Some(text.len() as _));
         assert!(fs::metadata(&target).unwrap().len() < text.len() as u64 / 4);
         let mut back = String::new();
         open(&target).unwrap().read_to_string(&mut back).unwrap();
@@ -534,8 +534,8 @@ mod tests {
         let replacement = temp.path().join("replacement");
         fs::write(&replacement, &longer).unwrap();
         fs::rename(&replacement, &src).unwrap();
-        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(longer.len() as u64));
-        assert_eq!(content_size(&target), Some(longer.len() as u64));
+        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(longer.len() as _));
+        assert_eq!(content_size(&target), Some(longer.len() as _));
         // A file that gets shorter while it is read leaves the copy as it was.
         let before = fs::read(&target).unwrap();
         let mut input = std::io::Cursor::new(b"short".to_vec());

@@ -87,7 +87,7 @@ fn identity(env: &Env, source: &Path) -> Result<String> {
         hash.update(entry.path().as_os_str().as_encoded_bytes());
         hash.update(stamp.identity.volume.to_le_bytes());
         hash.update(stamp.identity.file.to_le_bytes());
-        for value in [meta.len(), mtime as u64, mtime_nsec as u64, ctime as u64, ctime_nsec as u64] {
+        for value in [meta.len(), mtime as _, mtime_nsec as _, ctime as _, ctime_nsec as u64] {
             hash.update(value.to_le_bytes());
         }
     }

@@ -345,7 +345,7 @@ fn build(
     }
     // Bound subprocess and disk concurrency, even on hosts reporting many CPU cores.
     let pool = rayon::ThreadPoolBuilder::new().num_threads(6).build().map_err(|e| e.to_string())?;
-    env.progress.start(Step::Projects, blanks.len() as u64, 0);
+    env.progress.start(Step::Projects, blanks.len() as _, 0);
     let done = env.progress.until_done();
     let enriched: Vec<_> = pool.install(|| {
         blanks
@@ -654,8 +654,8 @@ fn link(
             if c["id"] == "claude" {
                 state["about"] = json!(format!(
                     "{} · {}",
-                    count(claude.len() as u64, "project folder", "project folders"),
-                    count(sessions as u64, "session", "sessions")
+                    count(claude.len() as _, "project folder", "project folders"),
+                    count(sessions as _, "session", "sessions")
                 ));
             }
             state
@@ -667,7 +667,7 @@ fn link(
         if link["kind"]=="inside"{
             let hits=snapshot["nodes"].as_object().into_iter().flatten().map(|(_,n)|n).filter(|n|n["kind"]=="project").filter(|n|{
                 let path=Path::new(n["path"].as_str().unwrap_or_default()).join(link["path"].as_str().unwrap_or_default());path.exists()&&paths::workspace_path(&path.to_string_lossy(),env).is_ok()
-            }).count();if hits>0{suggestion["found"]=json!(true);suggestion["detail"]=json!(format!("in {}",plural(hits as u64,"project")));}
+            }).count();if hits>0{suggestion["found"]=json!(true);suggestion["detail"]=json!(format!("in {}",plural(hits as _,"project")));}
         }else if let Some(dir)=link["dir"].as_str().map(Path::new)&&agents::safe(env,dir)&&std::fs::read_dir(dir).is_ok_and(|mut entries|entries.next().is_some()){suggestion["found"]=json!(true);suggestion["detail"]=json!("History found");}suggestion
     }).collect();
     snapshot["suggestions"] = json!(suggestions);
@@ -1232,7 +1232,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
             continue;
         }
         if c["link"]["kind"] == "cwd" {
-            ops.push(json!({"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"detail":format!("{} in {}",plural(mine.iter().map(|i|u(i,"lines")).sum(),"line"),plural(mine.len() as u64,"file"))}));
+            ops.push(json!({"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"detail":format!("{} in {}",plural(mine.iter().map(|i|u(i,"lines")).sum(),"line"),plural(mine.len() as _,"file"))}));
         } else if c["link"]["kind"] == "named" {
             for it in mine {
                 let path = Path::new(string(it, "cwd"));
@@ -1347,7 +1347,7 @@ pub fn archive_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
     }
     let inside = if group { projects_below(snapshot, n) } else { vec![] };
     let mut travels: Vec<_> = if group {
-        vec![format!("{} and everything else in it", plural(inside.len() as u64, "project"))]
+        vec![format!("{} and everything else in it", plural(inside.len() as _, "project"))]
     } else {
         array(&n["agents"]["aiFiles"])
             .iter()
@@ -1442,7 +1442,7 @@ pub(crate) fn joining(env: &Env, source: &Path, dest: &Path) -> Result<u64> {
             return Err(earlier(dest, entry.file_name().as_os_str()));
         }
     }
-    Ok(files::entries(dest).iter().filter(|e| e.file_name() != crate::sidecar::SIDECAR).count() as u64)
+    Ok(files::entries(dest).iter().filter(|e| e.file_name() != crate::sidecar::SIDECAR).count() as _)
 }
 
 /// The folder a git `gitdir` line or file names, read from `file`: relative to the folder `file` is in.
@@ -1833,7 +1833,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
     let quarantine = env.data_dir.join("orphans");
     for name in array(&snapshot["orphans"]["claude"]).iter().filter_map(Value::as_str) {
         let c = &snapshot["claude"][name];
-        let what = history_size(array(&c["sessions"]).len() as u64, array(&c["memory"]).len() as u64);
+        let what = history_size(array(&c["sessions"]).len() as _, array(&c["memory"]).len() as _);
         let mut candidates: Vec<_> = nodes
             .iter()
             .filter(|n| name.ends_with(&format!("-{}", paths::enc(string(n, "name")))))
@@ -1869,7 +1869,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         .filter(|c| c["path"].is_string() && !stale_cwds(c).is_empty())
         .collect();
     if !half.is_empty() {
-        out.push(json!({"id":"migration:stale-cwd","category":"migration","title":format!("Finish {}",count(half.len() as u64,"half-done move","half-done moves")),"say":{"form":"finishedMoves","moves":half.len()},"why":"These session folders were renamed after a move, but their logs still record the old path. Search, stats and the next move would get it wrong.","confidence":"high","ops":half.iter().map(|c|{let stale=stale_cwds(c);json!({"kind":"rewrite","label":paths::tilde(Path::new(string(c,"path")),&env.home),"from":stale.iter().map(|(p,_)|paths::tilde(Path::new(p),&env.home)).collect::<Vec<_>>().join(", "),"to":paths::tilde(Path::new(string(c,"path")),&env.home),"detail":plural(stale.iter().map(|(_,n)|n).sum(),"line")})}).collect::<Vec<_>>(),"action":{"type":"rewrite-claude","items":half.iter().map(|c|json!({"dir":c["dir"],"pairs":stale_roots(c).iter().map(|r|json!([r,c["path"]])).collect::<Vec<_>>()})).collect::<Vec<_>>()}}));
+        out.push(json!({"id":"migration:stale-cwd","category":"migration","title":format!("Finish {}",count(half.len() as _,"half-done move","half-done moves")),"say":{"form":"finishedMoves","moves":half.len()},"why":"These session folders were renamed after a move, but their logs still record the old path. Search, stats and the next move would get it wrong.","confidence":"high","ops":half.iter().map(|c|{let stale=stale_cwds(c);json!({"kind":"rewrite","label":paths::tilde(Path::new(string(c,"path")),&env.home),"from":stale.iter().map(|(p,_)|paths::tilde(Path::new(p),&env.home)).collect::<Vec<_>>().join(", "),"to":paths::tilde(Path::new(string(c,"path")),&env.home),"detail":plural(stale.iter().map(|(_,n)|n).sum(),"line")})}).collect::<Vec<_>>(),"action":{"type":"rewrite-claude","items":half.iter().map(|c|json!({"dir":c["dir"],"pairs":stale_roots(c).iter().map(|r|json!([r,c["path"]])).collect::<Vec<_>>()})).collect::<Vec<_>>()}}));
     }
     let mut groups: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for id in array(&snapshot["orphans"]["items"]).iter().filter_map(Value::as_str) {
@@ -1909,7 +1909,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         if let Some((n, old, current)) = formerly {
             let source = cwd.unwrap_or_default();
             let target = relocated(Path::new(&old), Path::new(&current), Path::new(source));
-            out.push(json!({"id":format!("orphan:{id}:{source}"),"category":"reconnect","title":format!("Reconnect {} {} {} to {}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")},string(n,"label")),"say":{"form":"reconnected","name":n["label"]},"why":format!("{} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.",string(n,"label"),paths::tilde(Path::new(&old),&env.home)),"confidence":"high","nodeId":n["id"],"ops":[{"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"from":paths::tilde(Path::new(source),&env.home),"to":paths::tilde(&target,&env.home),"detail":format!("{} in {}",plural(list.iter().map(|x|u(x,"lines")).sum(),"line"),plural(list.len() as u64,"file"))}],"action":{"type":"rewrite-logs","field":c["link"]["field"],"files":list.iter().map(|x|x["file"].clone()).collect::<Vec<_>>(),"pairs":[[old,current]]}}));
+            out.push(json!({"id":format!("orphan:{id}:{source}"),"category":"reconnect","title":format!("Reconnect {} {} {} to {}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")},string(n,"label")),"say":{"form":"reconnected","name":n["label"]},"why":format!("{} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.",string(n,"label"),paths::tilde(Path::new(&old),&env.home)),"confidence":"high","nodeId":n["id"],"ops":[{"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"from":paths::tilde(Path::new(source),&env.home),"to":paths::tilde(&target,&env.home),"detail":format!("{} in {}",plural(list.iter().map(|x|u(x,"lines")).sum(),"line"),plural(list.len() as _,"file"))}],"action":{"type":"rewrite-logs","field":c["link"]["field"],"files":list.iter().map(|x|x["file"].clone()).collect::<Vec<_>>(),"pairs":[[old,current]]}}));
             continue;
         }
         let store = Path::new(string(&c["link"], "dir"));
@@ -1938,7 +1938,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         })
         .collect();
     if !heavy.is_empty() {
-        out.push(json!({"id":"space:inactive","category":"space","title":format!("Free {} from {}",bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),count(heavy.len() as u64,"inactive project","inactive projects")),"say":{"form":"freed","size":bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),"projects":heavy.len()},"why":"Dependencies and build output in archived or dormant projects. They are deleted for good; a fresh install or build brings them back.","confidence":"high","action":{"type":"clear","paths":heavy.iter().flat_map(|n|array(&n["size"]["parts"]).iter().map(|p|Path::new(string(n,"path")).join(string(p,"path")))).collect::<Vec<_>>()},"ops":heavy.iter().map(|n|json!({"kind":"delete","label":n["label"],"detail":format!("{} · {}",bytes(u(&n["size"],"reclaimable")),array(&n["size"]["parts"]).iter().map(|p|string(p,"path")).collect::<Vec<_>>().join(", "))})).collect::<Vec<_>>()}));
+        out.push(json!({"id":"space:inactive","category":"space","title":format!("Free {} from {}",bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),count(heavy.len() as _,"inactive project","inactive projects")),"say":{"form":"freed","size":bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),"projects":heavy.len()},"why":"Dependencies and build output in archived or dormant projects. They are deleted for good; a fresh install or build brings them back.","confidence":"high","action":{"type":"clear","paths":heavy.iter().flat_map(|n|array(&n["size"]["parts"]).iter().map(|p|Path::new(string(n,"path")).join(string(p,"path")))).collect::<Vec<_>>()},"ops":heavy.iter().map(|n|json!({"kind":"delete","label":n["label"],"detail":format!("{} · {}",bytes(u(&n["size"],"reclaimable")),array(&n["size"]["parts"]).iter().map(|p|string(p,"path")).collect::<Vec<_>>().join(", "))})).collect::<Vec<_>>()}));
     }
     let mut same: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for n in &nodes {

@@ -817,7 +817,7 @@ fn search_until(env: &Env, snapshot: &Value, ids: &[&str], query: &str, limit: u
             continue;
         }
         let Some(text) = files::text_nofollow(&dir.join(id), MAX_BYTES) else { continue };
-        budget = budget.saturating_sub(text.len() as u64);
+        budget = budget.saturating_sub(text.len() as _);
         if !words.iter().all(|w| w.is_match(&text)) {
             continue;
         }

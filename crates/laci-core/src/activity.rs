@@ -107,10 +107,10 @@ fn steps(env: &Env, j: &Value) -> Value {
     let (memory, rewrites): (Vec<&Value>, Vec<&Value>) =
         entries.iter().filter(|e| e["kind"] == "rewrite").partition(|e| e["what"] == "memory");
     if !rewrites.is_empty() {
-        out.push(json!({"kind":"rewrite","label":format!("Rewrote the folder path in {}",crate::scan::plural(rewrites.len() as u64,"log file"))}));
+        out.push(json!({"kind":"rewrite","label":format!("Rewrote the folder path in {}",crate::scan::plural(rewrites.len() as _,"log file"))}));
     }
     if !memory.is_empty() {
-        out.push(json!({"kind":"rewrite","label":format!("Updated the old path in {}",crate::scan::plural(memory.len() as u64,"memory file"))}));
+        out.push(json!({"kind":"rewrite","label":format!("Updated the old path in {}",crate::scan::plural(memory.len() as _,"memory file"))}));
     }
     for e in entries.iter().filter(|e| e["kind"] == "trash") {
         out.push(json!({"kind":"delete","label":"Moved to the trash","from":tilde(&e["path"])}));
@@ -209,7 +209,7 @@ fn recorded_checkbox(file: &Path, undo: &Value) -> Result<sidecar::Checkbox> {
     let text = undo["text"].as_str().ok_or("Unknown task")?;
     match (undo["occurrence"].as_u64(), undo["count"].as_u64()) {
         (Some(occurrence), Some(count)) => {
-            sidecar::checkbox_occurrence(file, text, occurrence as usize, count as usize)
+            sidecar::checkbox_occurrence(file, text, occurrence as _, count as _)
         }
         (None, None) => sidecar::checkbox(file, 0, text),
         _ => Err("Invalid checkbox identity".into()),
@@ -218,7 +218,7 @@ fn recorded_checkbox(file: &Path, undo: &Value) -> Result<sidecar::Checkbox> {
 fn removed_context(value: &Value) -> Result<sidecar::RemovedCheckbox> {
     Ok(sidecar::RemovedCheckbox {
         raw: value["raw"].as_str().ok_or("Invalid deleted checkbox context")?.to_owned(),
-        offset: value["offset"].as_u64().ok_or("Invalid deleted checkbox position")? as usize,
+        offset: value["offset"].as_u64().ok_or("Invalid deleted checkbox position")? as _,
         after_hash: value["afterHash"].as_str().ok_or("Invalid deleted checkbox fingerprint")?.to_owned(),
     })
 }
@@ -426,8 +426,8 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
                                 &dir,
                                 text,
                                 done,
-                                occurrence as usize,
-                                count as usize,
+                                occurrence as _,
+                                count as _,
                                 context.as_ref(),
                             )?;
                         }

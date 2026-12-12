@@ -373,9 +373,9 @@ fn chosen_entry(only: &Value, before: &Value, projects: usize, by: &str) -> Valu
             let (folders, outside) = (list.len(), only["outside"] == true);
             // As the window says it: by projects, else by folders, else the chats outside every project, or none.
             let chosen = if projects > 0 {
-                format!("{} you chose", scan::plural(projects as u64, "project"))
+                format!("{} you chose", scan::plural(projects as _, "project"))
             } else {
-                format!("{} you chose", scan::plural(folders as u64, "folder"))
+                format!("{} you chose", scan::plural(folders as _, "folder"))
             };
             // In Detailed's words, as its Log shows the title; Simple tells the parts in its own.
             let title = match (folders, outside) {

@@ -621,8 +621,8 @@ struct Page {
 impl Page {
     fn of(args: &Value, default: usize) -> Self {
         Self {
-            offset: args["offset"].as_u64().unwrap_or_default() as usize,
-            limit: args["limit"].as_u64().map_or(default, |n| n as usize),
+            offset: args["offset"].as_u64().unwrap_or_default() as _,
+            limit: args["limit"].as_u64().map_or(default, |n| n as _),
         }
     }
     /// `{<key>: this page, total, offset, more}`, so an agent knows whether to ask for the next page.
@@ -803,7 +803,7 @@ fn details(env: &Env, s: &Value, mut n: Value) -> Result<Value, String> {
                 let mut record = s["claude"][id].clone();
                 let logs = array(&record["sessions"]).len();
                 record["sessionCount"] =
-                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or_default() as usize));
+                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or_default() as _));
                 if let Some(record) = record.as_object_mut() {
                     for heavy in ["sessions", "gone", "cwds"] {
                         record.remove(heavy);
@@ -1042,8 +1042,8 @@ fn validate_args(name: &str, args: &Value) -> Result<(), String> {
         }
         if let Some(text) = value.as_str() {
             let length = text.chars().count();
-            if rule["minLength"].as_u64().is_some_and(|n| length < n as usize)
-                || rule["maxLength"].as_u64().is_some_and(|n| length > n as usize)
+            if rule["minLength"].as_u64().is_some_and(|n| length < n as _)
+                || rule["maxLength"].as_u64().is_some_and(|n| length > n as _)
             {
                 return Err(format!("Invalid length for {key}"));
             }

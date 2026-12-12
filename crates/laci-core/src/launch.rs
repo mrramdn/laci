@@ -369,7 +369,7 @@ fn codex_models(env: &Env) -> Result<Value> {
         while Instant::now() < deadline && bytes < 2 * 1024 * 1024 {
             let n = reader
                 .by_ref()
-                .take((2 * 1024 * 1024 - bytes) as u64)
+                .take((2 * 1024 * 1024 - bytes) as _)
                 .read_line(&mut buffer)
                 .map_err(|e| e.to_string())?;
             bytes += n;

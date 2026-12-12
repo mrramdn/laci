@@ -333,7 +333,7 @@ mod tests {
         // Undo in the Log puts the archive folder back.
         let mut service = Service::new(env.clone());
         service.execute("log/undo", &json!({"id":entry["id"]}), "app").unwrap();
-        assert_eq!(config::load(&env)["archiveDir"].as_str().unwrap_or(""), "");
+        assert_eq!(config::load(&env)["archiveDir"].as_str().unwrap_or_default(), "");
         // The window's checks: a folder that isn't there is refused.
         assert!(change_setting(&env, Setting::Reports { dir: "nowhere".into() }, &root).is_err());
         let reports = root.join("reports");

@@ -12,7 +12,7 @@ fn agent_request(draft: &Value, path: &Value) -> Result<Value> {
     }
     let mut request = draft.clone();
     if request["model"] == "custom" {
-        let model = request["customModel"].as_str().unwrap_or("").trim();
+        let model = request["customModel"].as_str().unwrap_or_default().trim();
         if model.is_empty() {
             return Err("Enter a custom model ID or choose Default.".into());
         }
@@ -46,7 +46,7 @@ impl Creations {
         } else {
             let agent = agent_request(&request["agent"], &Value::Null)?;
             // A project is not created for an agent that cannot be started afterwards.
-            laci_core::providers::get(&env, agent["provider"].as_str().unwrap_or(""))?;
+            laci_core::providers::get(&env, agent["provider"].as_str().unwrap_or_default())?;
             json!({"status":"pending","attempt":0})
         };
         let mut jobs = self.jobs.lock().map_err(|e| e.to_string())?;
@@ -75,7 +75,7 @@ impl Creations {
                 if let Ok(mut jobs) = jobs.lock()
                     && let Some(job) = jobs.iter_mut().find(|j| j.state["id"] == id)
                 {
-                    let mut output = job.state["output"].as_str().unwrap_or("").to_owned();
+                    let mut output = job.state["output"].as_str().unwrap_or_default().to_owned();
                     output.push_str(line);
                     if output.len() > 65_536 {
                         let mut cut = output.len() - 65_536;
@@ -165,7 +165,7 @@ impl Creations {
                 if retry { agent.unwrap_or(&job.state["request"]["agent"]) } else { &job.state["request"]["agent"] };
             let request = agent_request(draft, &job.state["result"]["path"])?;
             let draft = draft.clone();
-            let attempt = continuation["attempt"].as_u64().unwrap_or(0) + 1;
+            let attempt = continuation["attempt"].as_u64().unwrap_or_default() + 1;
             job.state["request"]["agent"] = draft;
             // Claim before releasing the lock; WebView reloads can repeat this request.
             job.state["continuation"] = json!({"status":"running","attempt":attempt});

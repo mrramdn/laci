@@ -124,7 +124,7 @@ fn filter_overrides(listing: &str, scoped: bool) -> Result<Vec<String>> {
         if name.contains('=') {
             return Err("This folder's Git settings can't be read safely".into());
         }
-        out.push(format!("{key}={}", own.get(key).copied().unwrap_or("")));
+        out.push(format!("{key}={}", own.get(key).copied().unwrap_or_default()));
         names.insert(name);
     }
     for name in names {

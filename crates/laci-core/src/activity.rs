@@ -61,7 +61,7 @@ fn read_activity(env: &Env) -> Vec<Value> {
     let Ok(mut f) = fs::File::open(file) else {
         return vec![];
     };
-    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let size = f.metadata().map(|m| m.len()).unwrap_or_default();
     let offset = size.saturating_sub(2 * 1024 * 1024);
     if f.seek(SeekFrom::Start(offset)).is_err() {
         return vec![];
@@ -81,7 +81,7 @@ fn read_activity(env: &Env) -> Vec<Value> {
 fn steps(env: &Env, j: &Value) -> Value {
     let entries = j["entries"].as_array().cloned().unwrap_or_default();
     let mut out = vec![];
-    let tilde = |v: &Value| paths::tilde(Path::new(v.as_str().unwrap_or("")), &env.home);
+    let tilde = |v: &Value| paths::tilde(Path::new(v.as_str().unwrap_or_default()), &env.home);
     // The link a restore removed before the folder took its place again.
     for e in entries.iter().filter(|e| e["kind"] == "unlink") {
         out.push(
@@ -119,7 +119,7 @@ fn steps(env: &Env, j: &Value) -> Value {
         out.push(json!({"kind":"delete","label":"Deleted build output","from":tilde(&e["path"])}));
     }
     for e in entries.iter().filter(|e| e["kind"] == "file") {
-        let path = Path::new(e["path"].as_str().unwrap_or(""));
+        let path = Path::new(e["path"].as_str().unwrap_or_default());
         if path.file_name().is_some_and(|n| n == "exclude") {
             out.push(json!({"kind":"write","label":"Kept .laci.md out of git","from":tilde(&e["path"])}));
         } else {
@@ -142,7 +142,7 @@ pub fn read_log(env: &Env, limit: usize) -> Vec<Value> {
         }
         entry
     }));
-    acts.sort_by(|a, b| b["at"].as_str().unwrap_or("").cmp(a["at"].as_str().unwrap_or("")));
+    acts.sort_by(|a, b| b["at"].as_str().unwrap_or_default().cmp(a["at"].as_str().unwrap_or_default()));
     let mut seen = HashSet::new();
     let mut seen_tasks = HashSet::new();
     let mut seen_legacy_tasks = HashSet::new();
@@ -348,7 +348,7 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
             let mut c = config::load(env);
             let now = c.get("backupOnly").cloned().unwrap_or(Value::Null);
             // The folders it ticked or unticked are told where Laci moved them since.
-            let moves = ops::moves_since(env, a["at"].as_str().unwrap_or(""));
+            let moves = ops::moves_since(env, a["at"].as_str().unwrap_or_default());
             let (before, after) = (
                 crate::copy_choice::followed(env, &undo["only"], &moves),
                 crate::copy_choice::followed(env, &undo["after"], &moves),

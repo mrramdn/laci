@@ -81,7 +81,7 @@ pub fn parse_meta(text: &str) -> Value {
     if let Some(body) = normalized.strip_prefix("---\n").and_then(|t| t.split_once("\n---").map(|p| p.0)) {
         for line in body.lines() {
             if let Some((key, value)) = line.split_once(':') {
-                let value = value.split(" #").next().unwrap_or("").trim().trim_matches(['\'', '"']);
+                let value = value.split(" #").next().unwrap_or_default().trim().trim_matches(['\'', '"']);
                 if value.is_empty() {
                     continue;
                 }
@@ -197,15 +197,15 @@ pub fn git_info(dir: &Path) -> Option<Value> {
     if !dir.join(".git").exists() && Path::new(&root) != dir {
         return None;
     }
-    let count = repo.read(&["rev-list", "--count", "HEAD"]).parse::<u64>().unwrap_or(0);
+    let count = repo.read(&["rev-list", "--count", "HEAD"]).parse::<u64>().unwrap_or_default();
     let last = repo.read(&["log", "-1", "--format=%cI%x1f%s"]);
     let roots = repo.read(&["log", "--max-parents=0", "--format=%H%x1f%cI", "HEAD"]);
-    let first = roots.lines().last().unwrap_or("");
+    let first = roots.lines().last().unwrap_or_default();
     let mut first = first.split('\x1f');
     let mut last = last.split('\x1f');
     let status = repo.status();
-    let head = status.first().map(String::as_str).unwrap_or("");
-    let upstream = head.split("...").nth(1).and_then(|s| s.split_whitespace().next()).unwrap_or("");
+    let head = status.first().map(String::as_str).unwrap_or_default();
+    let upstream = head.split("...").nth(1).and_then(|s| s.split_whitespace().next()).unwrap_or_default();
     let mut remotes = Vec::new();
     for line in repo.read(&["remote", "-v"]).lines() {
         let cols: Vec<_> = line.split_whitespace().collect();
@@ -220,10 +220,10 @@ pub fn git_info(dir: &Path) -> Option<Value> {
         } else {
             String::new()
         };
-        let host = web.split('/').nth(2).unwrap_or("");
+        let host = web.split('/').nth(2).unwrap_or_default();
         remotes.push(json!({"name":cols[0],"url":url,"web":web,"host":host}));
     }
-    let tracked = upstream.split('/').next().unwrap_or("");
+    let tracked = upstream.split('/').next().unwrap_or_default();
     remotes.sort_by_key(|r| {
         if r["name"] == tracked {
             0
@@ -247,19 +247,19 @@ pub fn git_info(dir: &Path) -> Option<Value> {
             .expect("Git count pattern")
             .captures(head)
             .and_then(|c| c[1].parse::<u64>().ok())
-            .unwrap_or(0)
+            .unwrap_or_default()
     };
     // A branch without an upstream reports nothing ahead, even when no remote has its commits.
     let local_only = if upstream.is_empty() && !remotes.is_empty() && count > 0 {
-        repo.read(&["rev-list", "--count", "HEAD", "--not", "--remotes"]).parse::<u64>().unwrap_or(0)
+        repo.read(&["rev-list", "--count", "HEAD", "--not", "--remotes"]).parse::<u64>().unwrap_or_default()
     } else {
         0
     };
     let changes = status.iter().filter(|l| !l.starts_with("##") && !l.is_empty() && *l != SIDECAR_UNTRACKED);
     let deleted = changes.clone().filter(|l| l.get(..2).is_some_and(|xy| xy.contains('D'))).count();
     Some(
-        json!({"commits":count,"rootCommit":first.next().unwrap_or(""),"firstCommitAt":utc(first.next().unwrap_or("")),
-        "lastCommitAt":utc(last.next().unwrap_or("")),"lastSubject":last.next().unwrap_or(""),"branch":repo.read(&["branch","--show-current"]),
+        json!({"commits":count,"rootCommit":first.next().unwrap_or_default(),"firstCommitAt":utc(first.next().unwrap_or_default()),
+        "lastCommitAt":utc(last.next().unwrap_or_default()),"lastSubject":last.next().unwrap_or_default(),"branch":repo.read(&["branch","--show-current"]),
         "remotes":remotes,"upstream":upstream,"dirty":changes.count(),"deleted":deleted,"localOnly":local_only,
         "ahead":number("ahead"),"behind":number("behind"),"stashes":repo.read(&["stash","list"]).lines().count(),"weekly":weekly,
         "authors":people(&repo.read(&["shortlog","-sne","HEAD"])),
@@ -386,7 +386,7 @@ pub fn health(dir: &Path) -> Value {
         out["release"]["tag"] = json!(tag);
         out["release"]["tagAt"] = json!(utc(&repo.read(&["log", "-1", "--format=%cI", &full])));
         out["release"]["since"] =
-            json!(repo.read(&["rev-list", "--count", &format!("{full}..HEAD")]).parse::<u64>().unwrap_or(0));
+            json!(repo.read(&["rev-list", "--count", &format!("{full}..HEAD")]).parse::<u64>().unwrap_or_default());
     }
     out
 }
@@ -583,7 +583,7 @@ fn stack(dir: &Path) -> Value {
         if e.file_name() != ".laci.md" {
             newest = newest.max(files::modified(e.path()));
         }
-        let lang = match e.path().extension().and_then(|e| e.to_str()).unwrap_or("") {
+        let lang = match e.path().extension().and_then(|e| e.to_str()).unwrap_or_default() {
             "ts" | "tsx" | "mts" => "TypeScript",
             "js" | "jsx" | "mjs" | "cjs" => "JavaScript",
             "rs" => "Rust",
@@ -618,7 +618,7 @@ fn stack(dir: &Path) -> Value {
         }
     }
     let mut languages: Vec<_> = languages.into_iter().map(|(name, files)| json!({"name":name,"files":files})).collect();
-    languages.sort_by_key(|v| std::cmp::Reverse(v["files"].as_u64().unwrap_or(0)));
+    languages.sort_by_key(|v| std::cmp::Reverse(v["files"].as_u64().unwrap_or_default()));
     let mut manager = String::new();
     for (file, name) in [
         ("pnpm-lock.yaml", "pnpm"),
@@ -633,7 +633,7 @@ fn stack(dir: &Path) -> Value {
         }
     }
     if manager.is_empty() {
-        manager = root["packageManager"].as_str().unwrap_or("").split('@').next().unwrap_or("").into();
+        manager = root["packageManager"].as_str().unwrap_or_default().split('@').next().unwrap_or_default().into();
     }
     let mut scripts: Vec<_> =
         root["scripts"].as_object().into_iter().flatten().map(|(name, cmd)| json!({"name":name,"cmd":cmd})).collect();
@@ -648,7 +648,7 @@ fn stack(dir: &Path) -> Value {
     for file in ["compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"] {
         if let Some(s) = files::text(&dir.join(file)) {
             for c in re!(r#"(?m)^\s+image:\s*["']?([^\s"':@]+)"#).captures_iter(&s) {
-                services.insert(c[1].split('/').next_back().unwrap_or("").to_owned());
+                services.insert(c[1].split('/').next_back().unwrap_or_default().to_owned());
             }
             if services.is_empty() {
                 for c in re!(r"(?m)^  ([\w.-]+):\s*$").captures_iter(&s) {
@@ -758,7 +758,7 @@ pub fn project(env: &Env, dir: &Path) -> Result<Value> {
         .any(|f| dir.join(f).exists());
     let archived = dir.components().any(|c| re!(r"(?i)^_?archived?s?$").is_match(&c.as_os_str().to_string_lossy()));
     let newest =
-        stack["newest"].as_str().unwrap_or("").max(git.as_ref().and_then(|g| g["lastCommitAt"].as_str()).unwrap_or(""));
+        stack["newest"].as_str().unwrap_or_default().max(git.as_ref().and_then(|g| g["lastCommitAt"].as_str()).unwrap_or_default());
     let activity_source =
         if git.as_ref().and_then(|g| g["lastCommitAt"].as_str()).is_some_and(|at| !at.is_empty() && at == newest) {
             "commit"
@@ -828,8 +828,8 @@ pub fn project(env: &Env, dir: &Path) -> Result<Value> {
     }
     let mut parts = Vec::new();
     heavy(dir, dir, 0, &mut parts);
-    parts.sort_by_key(|p| std::cmp::Reverse(p["bytes"].as_u64().unwrap_or(0)));
-    let reclaimable = parts.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>();
+    parts.sort_by_key(|p| std::cmp::Reverse(p["bytes"].as_u64().unwrap_or_default()));
+    let reclaimable = parts.iter().map(|p| p["bytes"].as_u64().unwrap_or_default()).sum::<u64>();
     parts.truncate(4);
     node["size"] = json!({"total":files::size(dir),"reclaimable":reclaimable,"parts":parts});
     Ok(node)

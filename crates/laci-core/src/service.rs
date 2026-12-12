@@ -13,7 +13,7 @@ use std::{
 };
 
 pub fn string<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or("")
+    value[key].as_str().unwrap_or_default()
 }
 pub fn array(value: &Value) -> Vec<Value> {
     value.as_array().cloned().unwrap_or_default()
@@ -276,7 +276,7 @@ pub fn long_action(env: &Env, snap: &Value, name: &str, b: &Value, by: &str) -> 
                 activity::record_journal(env, &moved["settled"], None, by);
             }
             activity::record_journal(env, &moved["journal"], None, by);
-            let bytes = moved["bytes"].as_u64().unwrap_or(0);
+            let bytes = moved["bytes"].as_u64().unwrap_or_default();
             let value = json!({"journal":moved["journal"],"dest":paths::tilde(Path::new(string(&moved, "dest")), &env.home),
                 "moved":moved["moved"],"bytes":bytes,"size":scan::bytes(bytes)});
             // The sessions only the copy holds are listed from where it is now.
@@ -324,9 +324,9 @@ fn backup_run(env: &Env, snap: &Value, by: &str, always: bool) -> Result<Value> 
     }
     // The first run after the upgrade packs the plain files of the copy: gigabytes freed, and nothing copied.
     let packing = &result["packing"];
-    let packed = packing["files"].as_u64().unwrap_or(0);
+    let packed = packing["files"].as_u64().unwrap_or_default();
     if packed > 0 {
-        let (before, after) = (packing["before"].as_u64().unwrap_or(0), packing["after"].as_u64().unwrap_or(0));
+        let (before, after) = (packing["before"].as_u64().unwrap_or_default(), packing["after"].as_u64().unwrap_or_default());
         let sizes = format!("{} → {}", scan::bytes(before), scan::bytes(after));
         let files = format!("{} file{}", grouped(packed), if packed == 1 { "" } else { "s" });
         activity::record(
@@ -336,13 +336,13 @@ fn backup_run(env: &Env, snap: &Value, by: &str, always: bool) -> Result<Value> 
         );
         result["packing"]["said"] = json!(format!("Packed the copy of AI chats: {files}, {sizes}"));
     }
-    let copied = result["copied"].as_u64().unwrap_or(0);
-    result["size"] = json!(scan::bytes(result["bytes"].as_u64().unwrap_or(0)));
+    let copied = result["copied"].as_u64().unwrap_or_default();
+    result["size"] = json!(scan::bytes(result["bytes"].as_u64().unwrap_or_default()));
     result["dest"] = json!(paths::tilde(Path::new(string(&result, "dest")), &env.home));
     result["kept"] = json!(format!(
         "{} kept · {} in {}",
-        scan::plural(result["sessions"].as_u64().unwrap_or(0), "session"),
-        scan::bytes(result["total"].as_u64().unwrap_or(0)),
+        scan::plural(result["sessions"].as_u64().unwrap_or_default(), "session"),
+        scan::bytes(result["total"].as_u64().unwrap_or_default()),
         string(&result, "dest")
     ));
     if copied > 0 || always {
@@ -416,7 +416,7 @@ pub fn backup_now(env: &Env, by: &str) -> Result<String> {
     let snap = json!({"connectors":crate::agents::connectors(env, &cfg),"nodes":nodes,"sessions":sessions});
     let _long = ops::LongRun::start(env, false);
     let result = backup_run(env, &snap, by, false)?;
-    let copied = result["copied"].as_u64().unwrap_or(0);
+    let copied = result["copied"].as_u64().unwrap_or_default();
     let only = if result["only"] == true { " of the projects you chose" } else { "" };
     let said = format!("Copied {}{only} · {}", scan::plural(copied, "file"), string(&result, "kept"));
     Ok(match result["packing"]["said"].as_str() {
@@ -549,7 +549,7 @@ impl Service {
             (None, None) => {}
             _ => return Err("Invalid checkbox identity".into()),
         }
-        let line = body["line"].as_u64().unwrap_or(0) as usize;
+        let line = body["line"].as_u64().unwrap_or_default() as usize;
         let known = array(&node["tasks"])
             .into_iter()
             .filter(|task| task["file"] == file && task["text"] == text && task["kind"] == "check")
@@ -672,7 +672,7 @@ impl Service {
                 let value = string(b, "value");
                 ops::with_lock(&self.env, || {
                     let latest = readers::tasks(&dir);
-                    let before = latest["meta"][key].as_str().unwrap_or("");
+                    let before = latest["meta"][key].as_str().unwrap_or_default();
                     sidecar::set_meta(&dir, key, value)?;
                     if before != value {
                         let name = string(&node, "name");
@@ -803,7 +803,7 @@ impl Service {
                     };
                     activity::record(
                         &self.env,
-                        json!({"by":by,"title":title,"say":{"form":form,"name":name},"detail":detail,"path":dir,"key":format!("todo:{}:{}:{}:{}",dir.display(),string(&undo,"file"),readers::strip_md(&detail),undo["occurrence"].as_u64().unwrap_or(0)),"undo":undo}),
+                        json!({"by":by,"title":title,"say":{"form":form,"name":name},"detail":detail,"path":dir,"key":format!("todo:{}:{}:{}:{}",dir.display(),string(&undo,"file"),readers::strip_md(&detail),undo["occurrence"].as_u64().unwrap_or_default()),"undo":undo}),
                     );
                     Ok(())
                 })?;
@@ -852,7 +852,7 @@ impl Service {
                 let previous = self.notes_saved.get(id).cloned();
                 let entry_id = ops::with_lock(&self.env, || {
                     let latest = readers::tasks(&dir);
-                    let before = latest["notes"].as_str().unwrap_or("");
+                    let before = latest["notes"].as_str().unwrap_or_default();
                     let key = format!("notes:{}", dir.display());
                     let latest_entry = activity::read_log(&self.env, 300).into_iter().find(|e| e["key"] == key);
                     let sitting = by != "app"
@@ -1045,7 +1045,7 @@ impl Service {
                 let result = storage::free(&self.env, string(b, "part"))?;
                 activity::record(
                     &self.env,
-                    json!({"by":by,"title":result["title"],"say":result["say"],"detail":format!("{} freed",scan::bytes(result["freed"].as_u64().unwrap_or(0)))}),
+                    json!({"by":by,"title":result["title"],"say":result["say"],"detail":format!("{} freed",scan::bytes(result["freed"].as_u64().unwrap_or_default()))}),
                 );
                 Ok(result)
             }
@@ -1300,7 +1300,7 @@ impl Service {
                 Ok(readers::health(&paths::workspace_path(string(&node, "path"), &self.env)?))
             }
             "ls" => {
-                let raw = b["path"].as_str().unwrap_or(self.env.home.to_str().unwrap_or(""));
+                let raw = b["path"].as_str().unwrap_or(self.env.home.to_str().unwrap_or_default());
                 let path = paths::workspace_path(raw, &self.env)?;
                 if !path.is_dir() {
                     return Err("That folder doesn't exist anymore".into());
@@ -1406,7 +1406,7 @@ impl Service {
                 break;
             }
         }
-        candidates.sort_by_key(|c| std::cmp::Reverse(c["repos"].as_u64().unwrap_or(0)));
+        candidates.sort_by_key(|c| std::cmp::Reverse(c["repos"].as_u64().unwrap_or_default()));
         Ok(json!({"candidates":candidates,"limited":inspected>=4000 || started.elapsed()>Duration::from_secs(2)}))
     }
     pub fn agent_context(&mut self, body: &Value) -> Result<(crate::launch::LaunchRequest, Option<Value>)> {
@@ -1613,7 +1613,7 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// the project, also after links on disk are followed.
 pub fn link_target(project: &Path, href: &str) -> Result<LinkTarget> {
     let outside = "That link leads outside this project";
-    let raw = href.split(['#', '?']).next().unwrap_or("");
+    let raw = href.split(['#', '?']).next().unwrap_or_default();
     let decoded = percent_decoded(raw).unwrap_or_else(|| raw.to_owned());
     // Like on code hosts, a leading slash means the top of the project.
     let relative = decoded.trim_start_matches('/');

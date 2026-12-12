@@ -637,7 +637,7 @@ impl Linker {
                 if let Some(open) = entry["open"].as_array_mut().filter(|open| open.len() < OPEN_ITEMS) {
                     open.push(json!(item));
                 }
-                entry["openCount"] = json!(entry["openCount"].as_u64().unwrap_or(0) + 1);
+                entry["openCount"] = json!(entry["openCount"].as_u64().unwrap_or_default() + 1);
             }
         }
         Value::Object(by)
@@ -712,7 +712,7 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
                 "sessions": facts["sessions"],
                 "projects": projects,
                 "open": open.into_iter().take(OPEN_ITEMS).collect::<Vec<_>>(),
-                "openCount": (facts["openCount"].as_u64().unwrap_or(0) as usize).saturating_sub(done),
+                "openCount": (facts["openCount"].as_u64().unwrap_or_default() as usize).saturating_sub(done),
             });
             if let Some(by_project) = by_project {
                 report["byProject"] = by_project;
@@ -734,8 +734,8 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
         .collect();
     cache.save(env);
     let key =
-        |r: &Value| (r["date"].as_str().unwrap_or("").to_owned(), r["modified"].as_str().unwrap_or("").to_owned());
-    reports.sort_by(|a, b| (key(b), b["id"].as_str().unwrap_or("")).cmp(&(key(a), a["id"].as_str().unwrap_or(""))));
+        |r: &Value| (r["date"].as_str().unwrap_or_default().to_owned(), r["modified"].as_str().unwrap_or_default().to_owned());
+    reports.sort_by(|a, b| (key(b), b["id"].as_str().unwrap_or_default()).cmp(&(key(a), a["id"].as_str().unwrap_or_default())));
     snapshot["reportsDir"] = json!({"path":dir,"total":total});
     snapshot["reports"] = json!(reports);
 }
@@ -857,7 +857,7 @@ pub fn open(env: &Env, snapshot: &Value, apps: &Value, what: &str, id: &str) -> 
 
 /// The read-only report requests, answered from a snapshot without the engine lock.
 pub fn request(env: &Env, snapshot: &Value, apps: &Value, name: &str, body: &Value) -> Result<Value> {
-    let text = |key: &str| body[key].as_str().unwrap_or("");
+    let text = |key: &str| body[key].as_str().unwrap_or_default();
     match name {
         "reports/read" => read(env, snapshot, text("id")),
         "reports/search" => {
@@ -911,9 +911,9 @@ pub fn list(
         let (hits, stopped) = search_until(env, snapshot, &ids, query, ids.len())?;
         partial = stopped;
         for hit in hits {
-            snippets.insert(hit["id"].as_str().unwrap_or("").to_owned(), hit["snippet"].clone());
+            snippets.insert(hit["id"].as_str().unwrap_or_default().to_owned(), hit["snippet"].clone());
         }
-        reports.retain(|r| snippets.contains_key(r["id"].as_str().unwrap_or("")));
+        reports.retain(|r| snippets.contains_key(r["id"].as_str().unwrap_or_default()));
     }
     let total = reports.len();
     let more = partial || total > offset.saturating_add(limit);
@@ -930,7 +930,7 @@ pub fn list(
                     out[key] = r[key].clone();
                 }
             }
-            if let Some(snippet) = snippets.get(r["id"].as_str().unwrap_or("")) {
+            if let Some(snippet) = snippets.get(r["id"].as_str().unwrap_or_default()) {
                 out["snippet"] = snippet.clone();
             }
             out

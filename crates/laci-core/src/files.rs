@@ -83,7 +83,7 @@ pub fn walk(path: &Path, include_heavy: bool) -> impl Iterator<Item = DirEntry> 
             e.depth() == 0
                 || (e.file_name() != ".git"
                     && (include_heavy
-                        || (!HEAVY.contains(&e.file_name().to_str().unwrap_or(""))
+                        || (!HEAVY.contains(&e.file_name().to_str().unwrap_or_default())
                             && (!e.file_type().is_dir() || !e.file_name().to_string_lossy().starts_with('.')))))
         })
         .filter_map(|e| e.ok())

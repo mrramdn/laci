@@ -162,7 +162,7 @@ pub fn fix(env: &Env, node: &Value, code: &str) -> Result<String> {
     let upstream = string(git, "upstream");
     let remote = git["remotes"][0]["name"].as_str().unwrap_or("origin");
     let name = word(string(node, "name"));
-    let count = |key: &str| scan::plural(git[key].as_u64().unwrap_or(0), "saved version");
+    let count = |key: &str| scan::plural(git[key].as_u64().unwrap_or_default(), "saved version");
     let first = "Make sure a .gitignore keeps out dependency folders and build output (such as node_modules or dist), \
 files that look like secrets, and system clutter such as .DS_Store, and show me the lines you add. Then commit \
 everything else as the first version, with a short message.";

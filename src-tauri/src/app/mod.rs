@@ -479,7 +479,7 @@ async fn term_open(
         let (cwd, title, command, run) = if let Some(id) = id {
             let what = what.as_deref().unwrap_or("shell");
             let node = if what == "shell" { service.place(&id)? } else { service.node(&id)? };
-            let (cmd, run, title) = service.action(&node, what, arg.as_deref().unwrap_or(""))?;
+            let (cmd, run, title) = service.action(&node, what, arg.as_deref().unwrap_or_default())?;
             (paths::workspace_path(string(&node, "path"), &service.env)?, title, cmd, run)
         } else {
             (service.env.home.clone(), "~".into(), None, false)

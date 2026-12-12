@@ -305,7 +305,7 @@ pub fn validate_agent(env: &Env, raw: &Value) -> Result<Value> {
     if !raw.is_object() {
         return Err("Describe how the tool is started".into());
     }
-    let command = raw["command"].as_str().unwrap_or("").trim();
+    let command = raw["command"].as_str().unwrap_or_default().trim();
     if !COMMAND.is_match(command) {
         return Err("Command: use the program's name, such as aider".into());
     }
@@ -330,7 +330,7 @@ pub fn validate_agent(env: &Env, raw: &Value) -> Result<Value> {
         _ => return Err("Models: list their names".into()),
     };
     for entry in listed {
-        let id = entry.as_str().or_else(|| entry["id"].as_str()).unwrap_or("");
+        let id = entry.as_str().or_else(|| entry["id"].as_str()).unwrap_or_default();
         if !MODEL.is_match(id) {
             return Err(format!("Models: {id:?} is not a model name"));
         }

@@ -50,7 +50,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 /// Whether `name` matches all of `pattern`, where `*` is any run of characters.
 fn glob(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.split('*');
-    let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or("")) else { return false };
+    let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or_default()) else { return false };
     let mut parts: Vec<&str> = parts.collect();
     let Some(last) = parts.pop() else { return rest.is_empty() };
     for part in parts {
@@ -64,7 +64,7 @@ fn glob(pattern: &str, name: &str) -> bool {
 fn looks_secret(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let example =
-        name.strip_prefix(".env.").is_some_and(|rest| EXAMPLES.contains(&rest.rsplit('.').next().unwrap_or("")));
+        name.strip_prefix(".env.").is_some_and(|rest| EXAMPLES.contains(&rest.rsplit('.').next().unwrap_or_default()));
     let public = name.starts_with("id_") && name.ends_with(".pub");
     NAMES.iter().any(|pattern| glob(pattern, &name)) && !example && !public
 }
@@ -106,7 +106,7 @@ fn found(dir: &Path) -> Result<Vec<Found>> {
             .map(git::text)
             .filter(|(path, _)| {
                 let mut parts: Vec<&str> = path.split('/').collect();
-                let name = parts.pop().unwrap_or("");
+                let name = parts.pop().unwrap_or_default();
                 looks_secret(name) && !parts.iter().any(|part| DEPENDENCIES.contains(part))
             })
             .map(|(path, exact)| Found { path, tracked, exact })

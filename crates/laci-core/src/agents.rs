@@ -124,7 +124,7 @@ pub fn where_for(env: &Env, link: &Value) -> String {
     } else if link["kind"] == "none" {
         String::new()
     } else {
-        format!("<project>/{}", link["path"].as_str().unwrap_or(""))
+        format!("<project>/{}", link["path"].as_str().unwrap_or_default())
     }
 }
 
@@ -247,7 +247,7 @@ impl Cache {
                 }
                 let previous = self.values.get(&key).map(|previous| previous["facts"].clone());
                 // A log that only grew is read from where the last read stopped, and one pass reads at most PASS_BYTES.
-                let done = previous.as_ref().and_then(|p| p["_read"]["offset"].as_u64()).unwrap_or(0);
+                let done = previous.as_ref().and_then(|p| p["_read"]["offset"].as_u64()).unwrap_or_default();
                 let work = stamp.size.saturating_sub(done.min(stamp.size)).min(PASS_BYTES);
                 Some((key, stamp, job, previous, work))
             })
@@ -584,10 +584,10 @@ impl Pass {
     /// The pass that `state`, a `_read` of an earlier pass, stopped at.
     fn resumed(state: &Value) -> Self {
         Self {
-            offset: state["offset"].as_u64().unwrap_or(0),
+            offset: state["offset"].as_u64().unwrap_or_default(),
             head: state["head"] == true,
-            head_bytes: state["headBytes"].as_u64().unwrap_or(0),
-            head_records: state["headRecords"].as_u64().unwrap_or(0) as usize,
+            head_bytes: state["headBytes"].as_u64().unwrap_or_default(),
+            head_records: state["headRecords"].as_u64().unwrap_or_default() as usize,
             parsed: state["parsed"] == true,
             valid: state["valid"] == true,
             pending: false,
@@ -678,7 +678,7 @@ fn session_facts_from(path: &Path, provider: &str, previous: Option<&Value>) -> 
             && read["offset"].as_u64().is_some_and(|offset| offset <= len)
             && read["probe"]
                 .as_str()
-                .is_some_and(|hash| Some(hash.to_owned()) == probe(&mut file, read["offset"].as_u64().unwrap_or(0)))
+                .is_some_and(|hash| Some(hash.to_owned()) == probe(&mut file, read["offset"].as_u64().unwrap_or_default()))
     });
     let mut facts = resumed.cloned().unwrap_or_else(fresh_facts);
     let state = facts["_read"].take();
@@ -746,7 +746,7 @@ fn read_record(
         if let (Some(before), Some(now)) = (facts["endedAt"].as_str().and_then(parse), parse(at)) {
             let gap = (now - before).num_seconds();
             if (0..=ACTIVE_GAP).contains(&gap) {
-                facts["activeSeconds"] = json!(facts["activeSeconds"].as_i64().unwrap_or(0) + gap);
+                facts["activeSeconds"] = json!(facts["activeSeconds"].as_i64().unwrap_or_default() + gap);
             }
         }
         facts["endedAt"] = json!(at);
@@ -768,9 +768,9 @@ fn read_record(
             // Session and turn metadata are authoritative; tool arguments are never searched.
             facts["cwd"] = json!(cwd);
             if head {
-                let n = facts["cwds"][&cwd].as_u64().unwrap_or(0) + 1;
+                let n = facts["cwds"][&cwd].as_u64().unwrap_or_default() + 1;
                 facts["cwds"][&cwd] = json!(n);
-                facts["lines"] = json!(facts["lines"].as_u64().unwrap_or(0) + 1);
+                facts["lines"] = json!(facts["lines"].as_u64().unwrap_or_default() + 1);
             }
         } else if !meta["cwd"].is_null() {
             *valid = false;
@@ -831,7 +831,7 @@ fn read_record(
             facts["firstPrompt"] = json!(excerpt(text.clone()));
         }
         facts["lastPrompt"] = json!(excerpt(text));
-        facts["prompts"] = json!(facts["prompts"].as_u64().unwrap_or(0) + 1);
+        facts["prompts"] = json!(facts["prompts"].as_u64().unwrap_or_default() + 1);
     };
     let mut touched = |path: &str| {
         if changed.len() < CHANGED_FILES && !path.is_empty() {
@@ -899,7 +899,7 @@ fn read_record(
                         if matches!(block["name"].as_str(), Some("Edit" | "Write" | "MultiEdit" | "NotebookEdit")) =>
                     {
                         let input = &block["input"];
-                        touched(input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or(""));
+                        touched(input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or_default());
                     }
                     _ => {}
                 }
@@ -931,7 +931,7 @@ fn read_record(
     }
 }
 fn normalized_session(provider: &str, file: &Path, facts: &Value, fallback_id: Option<&str>) -> Value {
-    let id = facts["sessionId"].as_str().or(fallback_id).unwrap_or("");
+    let id = facts["sessionId"].as_str().or(fallback_id).unwrap_or_default();
     let title = facts["title"].as_str().map(str::to_owned).unwrap_or_else(|| {
         if id.is_empty() {
             "Untitled session".into()
@@ -968,7 +968,7 @@ fn title_index(path: &Path) -> Value {
     let mut titles = json!({});
     records_from(path, true, |v| {
         if let (Some(id), Some(title)) = (v["id"].as_str(), v["thread_name"].as_str().and_then(concise)) {
-            let updated = v["updated_at"].as_str().unwrap_or("");
+            let updated = v["updated_at"].as_str().unwrap_or_default();
             if titles[id]["updated"].as_str().is_none_or(|old| old <= updated) {
                 titles[id] = json!({"title":title,"updated":updated});
             }
@@ -1152,7 +1152,7 @@ fn claude_dirs(env: &Env, cache: &mut Cache) -> BTreeMap<String, Value> {
             complete &=
                 facts["ownershipComplete"] == true && facts["cwds"].as_object().is_some_and(|cwds| !cwds.is_empty());
             for (cwd, n) in facts["cwds"].as_object().into_iter().flatten() {
-                *counts.entry(cwd.clone()).or_default() += n.as_u64().unwrap_or(0);
+                *counts.entry(cwd.clone()).or_default() += n.as_u64().unwrap_or_default();
             }
             {
                 let stem = f.path().file_stem().unwrap_or_default().to_string_lossy();
@@ -1342,7 +1342,7 @@ pub fn kept(env: &Env) -> BTreeSet<String> {
 }
 const KEPT: &str = "sessions.json";
 pub fn kept_key(session: &Value) -> String {
-    format!("{}:{}", session["provider"].as_str().unwrap_or(""), session["sessionId"].as_str().unwrap_or(""))
+    format!("{}:{}", session["provider"].as_str().unwrap_or_default(), session["sessionId"].as_str().unwrap_or_default())
 }
 pub fn keep(env: &Env, sessions: &[Value], on: bool) -> crate::Result<usize> {
     let mut all = kept(env);
@@ -1378,7 +1378,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
         if !safe(env, &dir) {
             continue;
         }
-        match link["kind"].as_str().unwrap_or("") {
+        match link["kind"].as_str().unwrap_or_default() {
             "cwd" => {
                 let field = link["field"].as_str().unwrap_or("cwd");
                 let titles = if provider == "codex" {

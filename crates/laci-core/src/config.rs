@@ -311,13 +311,13 @@ pub fn validate_apps(apps: &Value) -> Result<Value> {
     Ok(out)
 }
 pub fn validate_connector(env: &Env, raw: &Value) -> Result<Value> {
-    let name = raw["name"].as_str().unwrap_or("").trim();
+    let name = raw["name"].as_str().unwrap_or_default().trim();
     if name.is_empty() || name.chars().count() > 40 {
         return Err("Give the connector a name (up to 40 characters)".into());
     }
     let agent = if raw["agent"].is_null() { None } else { Some(crate::providers::validate_agent(env, &raw["agent"])?) };
     let mut link = raw["link"].clone();
-    let kind = raw["link"]["kind"].as_str().unwrap_or("");
+    let kind = raw["link"]["kind"].as_str().unwrap_or_default();
     if agent.is_some() && matches!(kind, "" | "none") {
         // A tool Laci only starts: it keeps no history Laci can read.
         link = json!({"kind":"none"});

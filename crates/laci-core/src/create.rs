@@ -88,7 +88,7 @@ pub fn create_with_progress(env: &Env, request: &Value, cancel: &AtomicBool, pro
     ops::with_lock(env, || create_unlocked(env, request, cancel, progress))
 }
 fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value> {
-    let name = r["name"].as_str().unwrap_or("").trim();
+    let name = r["name"].as_str().unwrap_or_default().trim();
     if !regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").unwrap().is_match(name) {
         return Err("Name: letters, numbers, dots, dashes or underscores, no spaces".into());
     }
@@ -103,26 +103,26 @@ fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(
     }
     let summary = r["summary"]
         .as_str()
-        .unwrap_or("")
+        .unwrap_or_default()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
         .take(300)
         .collect::<String>();
-    let from = r["from"].as_str().unwrap_or("");
+    let from = r["from"].as_str().unwrap_or_default();
     let remote = r["remote"].as_str().unwrap_or("none");
     if !["none", "github", "gitlab", "both"].contains(&remote) {
         return Err("Pick where to push it".into());
     }
-    let url = r["url"].as_str().unwrap_or("").trim();
+    let url = r["url"].as_str().unwrap_or_default().trim();
     if from == "clone"
         && !regex::Regex::new(r"^(https://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$").unwrap().is_match(url)
     {
         return Err("Repo URL: https://… or git@host:owner/repo".into());
     }
     let template_source = if from == "template" {
-        let source = template_folder(env, r["template"].as_str().unwrap_or(""))?;
+        let source = template_folder(env, r["template"].as_str().unwrap_or_default())?;
         sidecar::plain_path(&source)?;
         if !source.is_dir() {
             return Err("The template folder is unavailable".into());

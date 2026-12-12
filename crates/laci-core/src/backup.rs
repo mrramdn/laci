@@ -211,7 +211,7 @@ pub(crate) fn content_size(path: &Path) -> Option<u64> {
 /// length while still plain. What the copy takes on the disk is the file's length (`storage`).
 pub(crate) fn chat_size(path: &Path) -> u64 {
     let size = if is_packed(path) { content_size(path) } else { fs::metadata(path).ok().map(|meta| meta.len()) };
-    size.unwrap_or(0)
+    size.unwrap_or_default()
 }
 
 /// The chat log the copy's file `path` holds: unpacked as it is read, or read as it is while still plain.

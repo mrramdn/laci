@@ -621,7 +621,7 @@ struct Page {
 impl Page {
     fn of(args: &Value, default: usize) -> Self {
         Self {
-            offset: args["offset"].as_u64().unwrap_or(0) as usize,
+            offset: args["offset"].as_u64().unwrap_or_default() as usize,
             limit: args["limit"].as_u64().map_or(default, |n| n as usize),
         }
     }
@@ -803,7 +803,7 @@ fn details(env: &Env, s: &Value, mut n: Value) -> Result<Value, String> {
                 let mut record = s["claude"][id].clone();
                 let logs = array(&record["sessions"]).len();
                 record["sessionCount"] =
-                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or(0) as usize));
+                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or_default() as usize));
                 if let Some(record) = record.as_object_mut() {
                     for heavy in ["sessions", "gone", "cwds"] {
                         record.remove(heavy);
@@ -924,7 +924,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             let about = |text: &Value| own.is_none_or(|own| array(&own["open"]).contains(text));
             let mut listed = false;
             for (i, text) in array(&r["open"]).iter().enumerate() {
-                if !about(text) || !fits(&format!("{} {}", text.as_str().unwrap_or(""), string(&r, "title"))) {
+                if !about(text) || !fits(&format!("{} {}", text.as_str().unwrap_or_default(), string(&r, "title"))) {
                     continue;
                 }
                 // A string, as close_report_item takes it: its number among all the report's items.
@@ -934,7 +934,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             // A report lists its first open items. Words can't match the rest, unless the title alone holds them all.
             let shown = array(&r["open"]).iter().filter(|text| about(text)).count() as u64;
             let hidden = if words.is_empty() || fits(string(&r, "title")) {
-                own.map_or(&r["openCount"], |own| &own["openCount"]).as_u64().unwrap_or(0).saturating_sub(shown)
+                own.map_or(&r["openCount"], |own| &own["openCount"]).as_u64().unwrap_or_default().saturating_sub(shown)
             } else {
                 0
             };

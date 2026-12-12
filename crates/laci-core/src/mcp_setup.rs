@@ -274,7 +274,7 @@ pub fn change(env: &Env, id: &str, remove: bool, by: &str) -> Result<Value> {
         let how = if status["how"] == "command" {
             format!("Ran {}", status[if remove { "remove" } else { "add" }].as_str().unwrap_or(&provider.command))
         } else {
-            format!("Edited {}", status["file"].as_str().unwrap_or(""))
+            format!("Edited {}", status["file"].as_str().unwrap_or_default())
         };
         let kept = result["backup"]
             .as_str()

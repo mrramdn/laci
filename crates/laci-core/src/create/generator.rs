@@ -19,9 +19,9 @@ pub fn recipes(env: &Env) -> Vec<Value> {
     recipes
 }
 fn validate(r: &Value) -> Result<Value> {
-    let name = r["name"].as_str().unwrap_or("").trim();
-    let id = r["id"].as_str().unwrap_or("");
-    let program = r["program"].as_str().unwrap_or("");
+    let name = r["name"].as_str().unwrap_or_default().trim();
+    let id = r["id"].as_str().unwrap_or_default();
+    let program = r["program"].as_str().unwrap_or_default();
     let simple = regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$").unwrap();
     if name.is_empty() || name.len() > 100 || !simple.is_match(id) || id == "vite" || !simple.is_match(program) {
         return Err("Recipe needs a name, a unique ID (other than vite), and a program name".into());
@@ -33,7 +33,7 @@ fn validate(r: &Value) -> Result<Value> {
     {
         return Err("Recipe args must include {name} and contain at most 50 arguments".into());
     }
-    let runtime = r["runtime"].as_str().unwrap_or("");
+    let runtime = r["runtime"].as_str().unwrap_or_default();
     if !runtime.is_empty() && !simple.is_match(runtime) {
         return Err("Use a runtime program name".into());
     }
@@ -131,7 +131,7 @@ pub fn plan(env: &Env, r: &Value) -> Result<Plan> {
             .iter()
             .map(|a| a.as_str().unwrap().replace("{name}", name).replace("{template}", template))
             .collect(),
-        runtime: recipe["runtime"].as_str().unwrap_or("").into(),
+        runtime: recipe["runtime"].as_str().unwrap_or_default().into(),
         download: recipe["download"] == true,
     })
 }
@@ -143,7 +143,7 @@ pub fn run(plan: &Plan, cwd: &Path, cancel: &AtomicBool, progress: &dyn Fn(&str)
     if cancel.load(Ordering::Relaxed) {
         return Err("Generator cancelled".into());
     }
-    progress(&format!("{}\n", preview["command"].as_str().unwrap_or("")));
+    progress(&format!("{}\n", preview["command"].as_str().unwrap_or_default()));
     let output = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
     let mut reader = output.reopen().map_err(|e| e.to_string())?;
     let mut command = process::start(&plan.program, &plan.args);

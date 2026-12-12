@@ -67,7 +67,7 @@ fn old_undo(env: &Env) -> Vec<(std::path::PathBuf, String)> {
 }
 
 pub fn report(env: &Env) -> Result<Value> {
-    let size = |name: &str| ops::data(env, name).map(|p| files::size(&p)).unwrap_or(0);
+    let size = |name: &str| ops::data(env, name).map(|p| files::size(&p)).unwrap_or_default();
     let old: u64 = old_undo(env).iter().map(|(p, _)| files::size(p)).sum();
     let legacy: u64 = legacy(env).iter().map(|p| entry_size(p)).sum();
     let parts = [
@@ -79,7 +79,7 @@ pub fn report(env: &Env) -> Result<Value> {
         json!({"id":"cache","label":"Scan cache","about":"Rebuilt by the next scan.","bytes":files::size(&env.cache_dir),"free":0}),
     ];
     // A copy of AI chats kept in a folder of the user's choice, often on another drive, isn't in the data folder.
-    let total: u64 = parts.iter().filter(|p| p["elsewhere"] != true).map(|p| p["bytes"].as_u64().unwrap_or(0)).sum();
+    let total: u64 = parts.iter().filter(|p| p["elsewhere"] != true).map(|p| p["bytes"].as_u64().unwrap_or_default()).sum();
     Ok(json!({"parts":parts,"total":total,"dir":paths::tilde(&env.data_dir,&env.home)}))
 }
 

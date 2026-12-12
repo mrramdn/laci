@@ -381,24 +381,24 @@ fn build(
         enriched.into_iter().filter_map(|n| Some((n["id"].as_str()?.to_owned(), n))).collect();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for n in nodes.values() {
-        *counts.entry(n["name"].as_str().unwrap_or("").to_owned()).or_default() += 1;
+        *counts.entry(n["name"].as_str().unwrap_or_default().to_owned()).or_default() += 1;
     }
     let names: BTreeMap<_, _> =
-        nodes.iter().map(|(id, n)| (id.clone(), n["name"].as_str().unwrap_or("").to_owned())).collect();
+        nodes.iter().map(|(id, n)| (id.clone(), n["name"].as_str().unwrap_or_default().to_owned())).collect();
     for n in nodes.values_mut() {
-        let name = n["name"].as_str().unwrap_or("");
+        let name = n["name"].as_str().unwrap_or_default();
         let label = if let Some(parent) = n["parent"].as_str().and_then(|id| names.get(id))
-            && (counts.get(name).copied().unwrap_or(0) > 1 || GENERIC_NAME.is_match(name))
+            && (counts.get(name).copied().unwrap_or_default() > 1 || GENERIC_NAME.is_match(name))
         {
             format!("{parent}/{name}")
         } else {
             name.to_owned()
         };
         n["label"] = json!(label);
-        let path = Path::new(n["path"].as_str().unwrap_or(""));
+        let path = Path::new(n["path"].as_str().unwrap_or_default());
         for c in on.iter().filter(|c| c["link"]["kind"] == "inside") {
             if let Some(item) = agents::read_inside(env, c, path) {
-                history.items.insert(item["id"].as_str().unwrap_or("").to_owned(), item);
+                history.items.insert(item["id"].as_str().unwrap_or_default().to_owned(), item);
             }
         }
     }
@@ -526,7 +526,7 @@ fn nearest(nodes: &Value, path: &str) -> Option<String> {
         .as_object()?
         .values()
         .filter(|n| n["path"].as_str().is_some_and(|p| paths::within(Path::new(path), Path::new(p))))
-        .max_by_key(|n| n["path"].as_str().unwrap_or("").len())
+        .max_by_key(|n| n["path"].as_str().unwrap_or_default().len())
         .and_then(|n| n["id"].as_str().map(str::to_owned))
 }
 
@@ -557,7 +557,7 @@ fn link(
             .map(|(_, i)| i)
             .filter(|i| i["connector"] == c["id"])
         {
-            let name = Path::new(item["file"].as_str().unwrap_or("")).file_name().unwrap_or_default().to_string_lossy();
+            let name = Path::new(item["file"].as_str().unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
             if let Some(cwd) = by_name.get(name.as_ref()) {
                 item["cwd"] = json!(cwd);
             }
@@ -586,11 +586,11 @@ fn link(
         let Some(c) = on.iter().find(|c| c["id"] == item["connector"]) else {
             continue;
         };
-        let kind = c["link"]["kind"].as_str().unwrap_or("");
+        let kind = c["link"]["kind"].as_str().unwrap_or_default();
         if kind == "mentions" {
-            let text = mentions.get(id).map(String::as_str).unwrap_or("");
+            let text = mentions.get(id).map(String::as_str).unwrap_or_default();
             for n in snapshot["nodes"].as_object_mut().into_iter().flatten().map(|(_, n)| n) {
-                let path = n["path"].as_str().unwrap_or("");
+                let path = n["path"].as_str().unwrap_or_default();
                 let tilde = paths::tilde(Path::new(path), &env.home);
                 if [path, tilde.as_str()].iter().any(|p| {
                     Regex::new(&format!(r"{}(?:$|[^\w./-])", regex::escape(p))).is_ok_and(|re| re.is_match(text))
@@ -625,7 +625,7 @@ fn link(
         .iter()
         .map(|c| {
             let mut state = c.clone();
-            let kind = c["link"]["kind"].as_str().unwrap_or("");
+            let kind = c["link"]["kind"].as_str().unwrap_or_default();
             let mine: Vec<_> = items.iter().filter(|(_, i)| i["connector"] == c["id"]).collect();
             let dir = c["link"]["dir"].as_str().map(Path::new);
             let present =
@@ -666,7 +666,7 @@ fn link(
         let link=&c["link"];let mut suggestion=json!({"id":c["id"],"name":c["name"],"about":c["about"],"where":agents::where_for(env,link),"found":false,"launch":c["capabilities"]["launch"]==true});
         if link["kind"]=="inside"{
             let hits=snapshot["nodes"].as_object().into_iter().flatten().map(|(_,n)|n).filter(|n|n["kind"]=="project").filter(|n|{
-                let path=Path::new(n["path"].as_str().unwrap_or("")).join(link["path"].as_str().unwrap_or(""));path.exists()&&paths::workspace_path(&path.to_string_lossy(),env).is_ok()
+                let path=Path::new(n["path"].as_str().unwrap_or_default()).join(link["path"].as_str().unwrap_or_default());path.exists()&&paths::workspace_path(&path.to_string_lossy(),env).is_ok()
             }).count();if hits>0{suggestion["found"]=json!(true);suggestion["detail"]=json!(format!("in {}",plural(hits as u64,"project")));}
         }else if let Some(dir)=link["dir"].as_str().map(Path::new)&&agents::safe(env,dir)&&std::fs::read_dir(dir).is_ok_and(|mut entries|entries.next().is_some()){suggestion["found"]=json!(true);suggestion["detail"]=json!("History found");}suggestion
     }).collect();
@@ -819,10 +819,10 @@ fn copied_by(choice: Option<&crate::copy_choice::Choice>, claude: &Value, on: &[
     folders.is_empty() || folders.iter().any(|folder| choice.wants(Path::new(folder)))
 }
 fn string<'a>(v: &'a Value, key: &str) -> &'a str {
-    v[key].as_str().unwrap_or("")
+    v[key].as_str().unwrap_or_default()
 }
 fn u(v: &Value, key: &str) -> u64 {
-    v[key].as_u64().unwrap_or(0)
+    v[key].as_u64().unwrap_or_default()
 }
 pub fn plural(n: u64, unit: &str) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
@@ -884,7 +884,7 @@ pub fn stale_cwds(c: &Value) -> Vec<(String, u64)> {
         .into_iter()
         .flatten()
         .filter(|(p, _)| roots.iter().any(|r| paths::within(Path::new(p), Path::new(r))))
-        .map(|(p, n)| (p.clone(), n.as_u64().unwrap_or(0)))
+        .map(|(p, n)| (p.clone(), n.as_u64().unwrap_or_default()))
         .collect()
 }
 
@@ -1113,9 +1113,9 @@ fn issues(env: &Env, n: &Value, claude: &Value) -> Vec<Value> {
         _ => 2,
     });
     // Checks the user muted for this project stay listed, marked, so they can be unmuted again.
-    let quiet: Vec<&str> = n["meta"]["quiet"].as_str().unwrap_or("").split(',').map(str::trim).collect();
+    let quiet: Vec<&str> = n["meta"]["quiet"].as_str().unwrap_or_default().split(',').map(str::trim).collect();
     for i in &mut out {
-        if quiet.contains(&i["code"].as_str().unwrap_or("")) {
+        if quiet.contains(&i["code"].as_str().unwrap_or_default()) {
             i["muted"] = json!(true);
         }
     }
@@ -1194,7 +1194,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
             .into_iter()
             .flatten()
             .filter(|(p, _)| paths::within(Path::new(p), from))
-            .map(|(_, n)| n.as_u64().unwrap_or(0))
+            .map(|(_, n)| n.as_u64().unwrap_or_default())
             .sum::<u64>()
             + stale_cwds(c).iter().map(|(_, n)| n).sum::<u64>();
         if lines > 0 {
@@ -1774,7 +1774,7 @@ fn plan(env: &Env, snapshot: &mut Value) {
     }
     for id in &ids {
         if snapshot["nodes"][id]["kind"] == "folder" {
-            snapshot["nodes"][id]["projectCount"] = json!(held.get(id).copied().unwrap_or(0));
+            snapshot["nodes"][id]["projectCount"] = json!(held.get(id).copied().unwrap_or_default());
         }
     }
     for id in ids {
@@ -1852,7 +1852,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
             let mut ops = vec![
                 json!({"kind":"rename","label":"Move Claude sessions + memory","from":gone_starts(c).first().map(|p|paths::tilde(Path::new(p),&env.home)).unwrap_or_else(||paths::tilde(Path::new(string(c,"dir")),&env.home)),"to":paths::tilde(Path::new(string(n,"path")),&env.home),"detail":what}),
             ];
-            let lines: u64 = c["cwds"].as_object().into_iter().flatten().map(|(_, n)| n.as_u64().unwrap_or(0)).sum();
+            let lines: u64 = c["cwds"].as_object().into_iter().flatten().map(|(_, n)| n.as_u64().unwrap_or_default()).sum();
             if lines > 0 {
                 ops.push(json!({"kind":"rewrite","label":"Rewrite cwd in Claude logs","detail":format!("{} → {}",plural(lines,"line"),paths::tilde(Path::new(string(n,"path")),&env.home))}));
             }
@@ -1907,7 +1907,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
             None
         };
         if let Some((n, old, current)) = formerly {
-            let source = cwd.unwrap_or("");
+            let source = cwd.unwrap_or_default();
             let target = relocated(Path::new(&old), Path::new(&current), Path::new(source));
             out.push(json!({"id":format!("orphan:{id}:{source}"),"category":"reconnect","title":format!("Reconnect {} {} {} to {}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")},string(n,"label")),"say":{"form":"reconnected","name":n["label"]},"why":format!("{} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.",string(n,"label"),paths::tilde(Path::new(&old),&env.home)),"confidence":"high","nodeId":n["id"],"ops":[{"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"from":paths::tilde(Path::new(source),&env.home),"to":paths::tilde(&target,&env.home),"detail":format!("{} in {}",plural(list.iter().map(|x|u(x,"lines")).sum(),"line"),plural(list.len() as u64,"file"))}],"action":{"type":"rewrite-logs","field":c["link"]["field"],"files":list.iter().map(|x|x["file"].clone()).collect::<Vec<_>>(),"pairs":[[old,current]]}}));
             continue;

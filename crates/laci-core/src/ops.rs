@@ -748,7 +748,7 @@ impl<'a> Tx<'a> {
     fn clear(&mut self, path: &Path) -> Result<()> {
         sidecar::plain_path(path)?;
         let Ok(meta) = fs::symlink_metadata(path) else { return Ok(()) };
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if !meta.is_dir() || !files::HEAVY.contains(&name) {
             return Err(format!("{} is not build output", paths::tilde(path, &self.env.home)));
         }
@@ -902,7 +902,7 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
         }
     }
     for e in entries.iter().rev() {
-        match e["kind"].as_str().unwrap_or("") {
+        match e["kind"].as_str().unwrap_or_default() {
             "move" => {
                 let from = journal_path(env, e, "from")?;
                 let to = journal_path(env, e, "to")?;
@@ -1381,7 +1381,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             tx.clear_archived(&dest)?;
             // A group puts back the archived folders and projects in it too, so none of them stays archived.
             if node["kind"] == "folder" {
-                let from = Path::new(node["path"].as_str().unwrap_or(""));
+                let from = Path::new(node["path"].as_str().unwrap_or_default());
                 for inner in crate::scan::archived_inside(snap, node) {
                     let Some(dir) = inner["path"].as_str().and_then(|p| relocate(from, &dest, Path::new(p))) else {
                         continue;
@@ -1500,7 +1500,7 @@ fn apply_action_checked(
             }
         }
         let a = &checked;
-        match a["type"].as_str().unwrap_or("") {
+        match a["type"].as_str().unwrap_or_default() {
             "reconnect-claude" => {
                 let from = value_path(env, &a["dir"])?;
                 let target = value_path(env, &a["target"])?;
@@ -1704,7 +1704,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
             .find(|s| s["file"].as_str() == Some(file.as_str()) && s["backup"] != true)
             .ok_or("A session is no longer in the list. Refresh history and try again.")?;
         let title = session["title"].as_str().unwrap_or("This session");
-        let provider = session["provider"].as_str().unwrap_or("");
+        let provider = session["provider"].as_str().unwrap_or_default();
         if !matches!(provider, "claude" | "codex")
             || session["cleanupCapability"] == "unsupported"
             || session["sourceKind"] == "subagent"

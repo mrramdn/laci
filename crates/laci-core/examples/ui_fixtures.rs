@@ -193,7 +193,7 @@ fn steady(fixtures: &mut Value, now: &str) {
         if let Some((_, bytes)) = sizes.iter().find(|(id, _)| part["id"] == *id) {
             part["bytes"] = json!(bytes);
         }
-        total += part["bytes"].as_u64().unwrap_or(0);
+        total += part["bytes"].as_u64().unwrap_or_default();
     }
     fixtures["storage"]["total"] = json!(total);
 }

@@ -78,7 +78,7 @@ impl Plan {
         if self.recipe == "vite"
             && let Some(version) = &runtime_version
         {
-            let parts = version.trim_start_matches('v').split('.').filter_map(|v| v.parse().ok()).collect::<Vec<_>>();
+            let parts = version.trim_start_matches('v').split('.').filter_map(|v| v.parse::<u8>().ok()).collect::<Vec<_>>();
             if parts.len() < 2
                 || !(parts[0] == 20 && parts[1] >= 19 || parts[0] == 22 && parts[1] >= 12 || parts[0] > 22)
             {

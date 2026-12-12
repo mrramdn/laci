@@ -307,7 +307,7 @@ pub fn keep_out(env: &Env, node: &Value, list: &Value, by: &str) -> Result<Value
         let has = |line: &str| {
             text.split(|b| *b == b'\n').any(|have| have.strip_suffix(b"\r").unwrap_or(have) == line.as_bytes())
         };
-        let tracked = chosen.iter().filter(|found| found.tracked).map(|found| found.path.as_str()).collect::<Vec<_>>>();
+        let tracked = chosen.iter().filter(|found| found.tracked).map(|found| found.path.as_str()).collect::<Vec<_>>();
         // A file Git can still add needs its line even if one is there: a later rule may let the file back in, and
         // the last line that matches wins.
         let added =

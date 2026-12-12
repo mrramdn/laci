@@ -384,7 +384,7 @@ pub(crate) fn still_busy(paths: &[PathBuf]) -> Result<Vec<Value>> {
     while !seen.is_empty() {
         thread::sleep(Duration::from_millis(100));
         let lasting =
-            busy_in(paths)?.into_iter().filter(|b| seen.iter().any(|s| s["pid"] == b["pid"])).collect();
+            busy_in(paths)?.into_iter().filter(|b| seen.iter().any(|s| s["pid"] == b["pid"])).collect::<Vec<_>>();
         let git = |b: &Value| b["name"].as_str().is_some_and(|name| name.starts_with("git"));
         if lasting.is_empty() || !lasting.iter().all(git) || started.elapsed() >= GIT_WAIT {
             return Ok(lasting);

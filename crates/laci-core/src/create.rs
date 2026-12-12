@@ -10,10 +10,13 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{atomic::{AtomicBool, Ordering}, LazyLock},
     time::Duration,
 };
 pub mod generator;
+
+static REQUEST_NAME_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap());
+static REQUEST_URL_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^(https://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$").unwrap());
 
 pub fn templates(env: &Env) -> Vec<String> {
     let mut choices: Vec<_> = files::entries(&env.config_dir.join("templates"))
@@ -89,7 +92,7 @@ pub fn create_with_progress(env: &Env, request: &Value, cancel: &AtomicBool, pro
 }
 fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value> {
     let name = r["name"].as_str().unwrap_or_default().trim();
-    if !regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap().is_match(name) {
+    if !REQUEST_NAME_REGEX.is_match(name) {
         return Err("Name: letters, numbers, dots, dashes or underscores, no spaces".into());
     }
     let parent = paths::workspace_path(r["parent"].as_str().ok_or("Pick a location")?, env)?;
@@ -116,8 +119,7 @@ fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(
         return Err("Pick where to push it".into());
     }
     let url = r["url"].as_str().unwrap_or_default().trim();
-    if from == "clone"
-        && !regex::Regex::new(r"^(https://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$").unwrap().is_match(url)
+    if from == "clone" && !REQUEST_URL_REGEX.is_match(url)
     {
         return Err("Repo URL: https://… or git@host:owner/repo".into());
     }

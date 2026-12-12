@@ -11,7 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-static VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.+-]{0,79}$").unwrap());
+static PROGRAM_ID_VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.+-]{0,79}$").unwrap());
+static NAME_VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap());
 
 pub fn recipes(env: &Env) -> Vec<Value> {
     let mut recipes = vec![
@@ -24,7 +25,7 @@ fn validate(r: &Value) -> Result<Value> {
     let name = r["name"].as_str().unwrap_or_default().trim();
     let id = r["id"].as_str().unwrap_or_default();
     let program = r["program"].as_str().unwrap_or_default();
-    if name.is_empty() || name.len() > 100 || !VALIDATION_REGEX.is_match(id) || id == "vite" || !VALIDATION_REGEX.is_match(program) {
+    if name.is_empty() || name.len() > 100 || !PROGRAM_ID_VALIDATION_REGEX.is_match(id) || id == "vite" || !PROGRAM_ID_VALIDATION_REGEX.is_match(program) {
         return Err("Recipe needs a name, a unique ID (other than vite), and a program name".into());
     }
     let args = r["args"].as_array().ok_or("Recipe args must be an array of strings")?;
@@ -35,7 +36,7 @@ fn validate(r: &Value) -> Result<Value> {
         return Err("Recipe args must include {name} and contain at most 50 arguments".into());
     }
     let runtime = r["runtime"].as_str().unwrap_or_default();
-    if !runtime.is_empty() && !VALIDATION_REGEX.is_match(runtime) {
+    if !runtime.is_empty() && !PROGRAM_ID_VALIDATION_REGEX.is_match(runtime) {
         return Err("Use a runtime program name".into());
     }
     Ok(
@@ -94,7 +95,7 @@ pub fn plan(env: &Env, r: &Value) -> Result<Plan> {
     let id = r["recipe"].as_str().unwrap_or("vite");
     let recipe = recipes(env).into_iter().find(|v| v["id"] == id).ok_or("Unknown generator recipe")?;
     let name = r["name"].as_str().unwrap_or("my-app");
-    if !regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap().is_match(name) {
+    if !NAME_VALIDATION_REGEX.is_match(name) {
         return Err("Choose a valid project name for the preview".into());
     }
     let template = r["generatorTemplate"].as_str().unwrap_or("react-ts");

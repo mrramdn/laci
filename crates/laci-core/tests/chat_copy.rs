@@ -153,7 +153,7 @@ fn session(env: &Env, project: &Path, id: &str, prompt: &str) -> PathBuf {
     let file = store.join(format!("{id}.jsonl"));
     let line = json!({"type":"user","cwd":project,"sessionId":id,"message":{"role":"user","content":prompt}});
     write(&file, &format!("{line}\n{}\n", json!({"type":"assistant","cwd":project,"sessionId":id})));
-    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let hour_ago = SystemTime::now() - Duration::from_hours(1);
     fs::File::options().write(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
     file
 }
@@ -182,7 +182,7 @@ fn a_session_only_the_packed_copy_holds_is_listed_and_comes_back_byte_for_byte()
     assert!(kept[0]["file"].as_str().unwrap().ends_with(&format!("{ID}.jsonl.zst")));
     // Its size is the chat's, as its tool's copy told it, not that of the packed file.
     assert_eq!(kept[0]["bytes"], json!(bytes.len()));
-    assert!(fs::metadata(kept[0]["file"].as_str().unwrap()).unwrap().len() != bytes.len() as u64);
+    assert!(fs::metadata(kept[0]["file"].as_str().unwrap()).unwrap().len() != bytes.len() as _);
     service.request("backup/restore", &json!({"id":kept[0]["id"]})).unwrap();
     assert_eq!(fs::read(&file).unwrap(), bytes, "the restored log is the log as it was");
 }
@@ -240,7 +240,7 @@ fn the_copy_moves_to_a_folder_outside_home_and_undo_moves_it_back() {
     assert!(!before.exists());
 
     // A deleted session takes its packed copy from the chosen folder into the quarantine, and Undo puts it back.
-    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let hour_ago = SystemTime::now() - Duration::from_hours(1);
     fs::File::options().write(true).open(&file).unwrap().set_modified(hour_ago).unwrap();
     service.rescan().unwrap();
     assert!(packed_subagent(chosen.join("claude")).is_file());
@@ -604,7 +604,7 @@ fn copied(env: &Env, folder: &Path) -> bool {
     env.data_dir.join("history/claude").join(name).join(format!("{ID}.jsonl.zst")).is_file()
 }
 fn later(file: &Path) {
-    let soon = SystemTime::now() + Duration::from_secs(3600);
+    let soon = SystemTime::now() + Duration::from_hours(1);
     fs::File::options().write(true).open(file).unwrap().set_modified(soon).unwrap();
 }
 
@@ -612,10 +612,10 @@ fn later(file: &Path) {
 fn only_the_chats_of_the_chosen_projects_and_groups_are_copied() {
     let (_temp, env, _) = home();
     let [app, fe, be, demo] = group(&env);
-    let files: Vec<PathBuf> = [&app, &fe, &be, &demo, &env.home]
+    let files = [&app, &fe, &be, &demo, &env.home]
         .iter()
         .map(|folder| session(&env, folder, ID, "Fix the login page"))
-        .collect();
+        .collect::<Vec<_>>();
     let mut service = Service::new(env.clone());
     service.rescan().unwrap();
     service.request("backup/only", &json!({"only":{"paths":[&app, &fe]}})).unwrap();

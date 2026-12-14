@@ -61,12 +61,12 @@ fn read_activity(env: &Env) -> Vec<Value> {
     let Ok(mut f) = fs::File::open(file) else {
         return vec![];
     };
-    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let size = f.metadata().map(|m| m.len()).unwrap_or_default();
     let offset = size.saturating_sub(2 * 1024 * 1024);
     if f.seek(SeekFrom::Start(offset)).is_err() {
         return vec![];
     }
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     if f.read_to_end(&mut bytes).is_err() {
         return vec![];
     }
@@ -81,7 +81,7 @@ fn read_activity(env: &Env) -> Vec<Value> {
 fn steps(env: &Env, j: &Value) -> Value {
     let entries = j["entries"].as_array().cloned().unwrap_or_default();
     let mut out = vec![];
-    let tilde = |v: &Value| paths::tilde(Path::new(v.as_str().unwrap_or("")), &env.home);
+    let tilde = |v: &Value| paths::tilde(Path::new(v.as_str().unwrap_or_default()), &env.home);
     // The link a restore removed before the folder took its place again.
     for e in entries.iter().filter(|e| e["kind"] == "unlink") {
         out.push(
@@ -107,10 +107,10 @@ fn steps(env: &Env, j: &Value) -> Value {
     let (memory, rewrites): (Vec<&Value>, Vec<&Value>) =
         entries.iter().filter(|e| e["kind"] == "rewrite").partition(|e| e["what"] == "memory");
     if !rewrites.is_empty() {
-        out.push(json!({"kind":"rewrite","label":format!("Rewrote the folder path in {}",crate::scan::plural(rewrites.len() as u64,"log file"))}));
+        out.push(json!({"kind":"rewrite","label":format!("Rewrote the folder path in {}",crate::scan::plural(rewrites.len() as _,"log file"))}));
     }
     if !memory.is_empty() {
-        out.push(json!({"kind":"rewrite","label":format!("Updated the old path in {}",crate::scan::plural(memory.len() as u64,"memory file"))}));
+        out.push(json!({"kind":"rewrite","label":format!("Updated the old path in {}",crate::scan::plural(memory.len() as _,"memory file"))}));
     }
     for e in entries.iter().filter(|e| e["kind"] == "trash") {
         out.push(json!({"kind":"delete","label":"Moved to the trash","from":tilde(&e["path"])}));
@@ -119,7 +119,7 @@ fn steps(env: &Env, j: &Value) -> Value {
         out.push(json!({"kind":"delete","label":"Deleted build output","from":tilde(&e["path"])}));
     }
     for e in entries.iter().filter(|e| e["kind"] == "file") {
-        let path = Path::new(e["path"].as_str().unwrap_or(""));
+        let path = Path::new(e["path"].as_str().unwrap_or_default());
         if path.file_name().is_some_and(|n| n == "exclude") {
             out.push(json!({"kind":"write","label":"Kept .laci.md out of git","from":tilde(&e["path"])}));
         } else {
@@ -142,7 +142,7 @@ pub fn read_log(env: &Env, limit: usize) -> Vec<Value> {
         }
         entry
     }));
-    acts.sort_by(|a, b| b["at"].as_str().unwrap_or("").cmp(a["at"].as_str().unwrap_or("")));
+    acts.sort_by(|a, b| b["at"].as_str().unwrap_or_default().cmp(a["at"].as_str().unwrap_or_default()));
     let mut seen = HashSet::new();
     let mut seen_tasks = HashSet::new();
     let mut seen_legacy_tasks = HashSet::new();
@@ -150,9 +150,9 @@ pub fn read_log(env: &Env, limit: usize) -> Vec<Value> {
         .take(limit)
         .map(|mut a| {
             let journal = a["journal"].as_str().and_then(|id| by_journal.get(id)).copied();
-            let state = journal.map(|j| j["state"].as_str().unwrap_or("failed")).unwrap_or_else(|| {
+            let state = journal.map_or_else(|| {
                 if a["id"].as_str().is_some_and(|id| undone.contains(id)) { "undone" } else { "applied" }
-            });
+            }, |j| j["state"].as_str().unwrap_or("failed"));
             let task_scope = task_scope(&a);
             let legacy_task = task_scope.is_some() && a["undo"]["occurrence"].as_u64().is_none();
             let superseded = a["key"].as_str().is_some_and(|key| seen.contains(key))
@@ -209,7 +209,7 @@ fn recorded_checkbox(file: &Path, undo: &Value) -> Result<sidecar::Checkbox> {
     let text = undo["text"].as_str().ok_or("Unknown task")?;
     match (undo["occurrence"].as_u64(), undo["count"].as_u64()) {
         (Some(occurrence), Some(count)) => {
-            sidecar::checkbox_occurrence(file, text, occurrence as usize, count as usize)
+            sidecar::checkbox_occurrence(file, text, occurrence as _, count as _)
         }
         (None, None) => sidecar::checkbox(file, 0, text),
         _ => Err("Invalid checkbox identity".into()),
@@ -218,7 +218,7 @@ fn recorded_checkbox(file: &Path, undo: &Value) -> Result<sidecar::Checkbox> {
 fn removed_context(value: &Value) -> Result<sidecar::RemovedCheckbox> {
     Ok(sidecar::RemovedCheckbox {
         raw: value["raw"].as_str().ok_or("Invalid deleted checkbox context")?.to_owned(),
-        offset: value["offset"].as_u64().ok_or("Invalid deleted checkbox position")? as usize,
+        offset: value["offset"].as_u64().ok_or("Invalid deleted checkbox position")? as _,
         after_hash: value["afterHash"].as_str().ok_or("Invalid deleted checkbox fingerprint")?.to_owned(),
     })
 }
@@ -289,7 +289,7 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
                         if dir.is_null() {
                             c.as_object_mut().unwrap().remove(key);
                         } else {
-                            c[key] = if dir.as_str() == Some("") {
+                            c[key] = if matches!(dir.as_str(), Some("")) {
                                 json!("")
                             } else {
                                 config::restore_roots(env, &json!([dir]))?[0].clone()
@@ -348,7 +348,7 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
             let mut c = config::load(env);
             let now = c.get("backupOnly").cloned().unwrap_or(Value::Null);
             // The folders it ticked or unticked are told where Laci moved them since.
-            let moves = ops::moves_since(env, a["at"].as_str().unwrap_or(""));
+            let moves = ops::moves_since(env, a["at"].as_str().unwrap_or_default());
             let (before, after) = (
                 crate::copy_choice::followed(env, &undo["only"], &moves),
                 crate::copy_choice::followed(env, &undo["after"], &moves),
@@ -426,8 +426,8 @@ pub fn undo_activity(env: &Env, id: &str, by: &str) -> Result<Value> {
                                 &dir,
                                 text,
                                 done,
-                                occurrence as usize,
-                                count as usize,
+                                occurrence as _,
+                                count as _,
                                 context.as_ref(),
                             )?;
                         }

@@ -87,7 +87,7 @@ fn identity(env: &Env, source: &Path) -> Result<String> {
         hash.update(entry.path().as_os_str().as_encoded_bytes());
         hash.update(stamp.identity.volume.to_le_bytes());
         hash.update(stamp.identity.file.to_le_bytes());
-        for value in [meta.len(), mtime as u64, mtime_nsec as u64, ctime as u64, ctime_nsec as u64] {
+        for value in [meta.len(), mtime as _, mtime_nsec as _, ctime as _, ctime_nsec as u64] {
             hash.update(value.to_le_bytes());
         }
     }
@@ -100,7 +100,7 @@ pub(crate) fn prepare(env: &Env, snapshot: &Value, proposal: &mut Value) {
         return;
     }
     let check = (|| -> Result<Value> {
-        let mut projects = Vec::new();
+        let mut projects = vec![];
         let ownership = |history: &Value| -> Result<Vec<PathBuf>> {
             if history["ownershipComplete"] != true {
                 return Err("Laci couldn't read all of this history, so it won't clean it up".into());

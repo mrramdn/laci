@@ -35,7 +35,7 @@ static FIELD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[-*+]\s+\*\*\s*([A-Za-z][A-Za-z ]{0,30}?)\s*:?\s*\*\*\s*:?\s*(.*)$").expect("field pattern")
 });
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b").expect("uuid pattern")
+    Regex::new(r"(?i)\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b").expect("uuid pattern")
 });
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{4}-\d{2}-\d{2}\b").expect("date pattern"));
 static NAME_DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4}-\d{2}-\d{2})").expect("name date pattern"));
@@ -90,8 +90,8 @@ struct Candidate {
 
 /// Report files directly in the folder, newest first by name date and mtime, before any is read.
 fn candidates(dir: &Path) -> (Vec<Candidate>, usize) {
-    let mut out = Vec::new();
-    for entry in fs::read_dir(dir).into_iter().flatten().take(ENTRIES).filter_map(|e| e.ok()) {
+    let mut out = vec![];
+    for entry in fs::read_dir(dir).into_iter().flatten().take(ENTRIES).filter_map(std::result::Result::ok) {
         let Ok(name) = entry.file_name().into_string() else { continue };
         // The entry's own type: a link is not followed, so it is never a report.
         if !is_report_name(&name) || !entry.file_type().is_ok_and(|t| t.is_file()) {
@@ -158,7 +158,7 @@ fn starts_like_path(text: &str) -> bool {
 /// Paths named in a header field. A path in backticks may hold spaces; elsewhere words and punctuation
 /// separate them, and a web address or a branch name is never a path.
 fn path_tokens(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
+    let mut tokens = vec![];
     let mut rest = String::new();
     let mut last = 0;
     for c in TICKS.captures_iter(text) {
@@ -197,17 +197,17 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
     let mut lines: Vec<&str> = text.lines().collect();
     // A front matter block is metadata, never the title or a header field.
     let meta = readers::parse_meta(&text);
-    if lines.first() == Some(&"---")
+    if matches!(lines.first(), Some(&"---"))
         && let Some(end) = lines.iter().skip(1).position(|l| l.trim_end() == "---")
     {
         lines.drain(..end + 2);
     }
     let mut title = None;
-    let mut fields: Vec<(String, String)> = Vec::new();
+    let mut fields: Vec<(String, String)> = vec![];
     let mut in_header = true;
     let mut fence = readers::Fence::default();
     let mut section = String::new();
-    let mut summary: Vec<&str> = Vec::new();
+    let mut summary: Vec<&str> = vec![];
     let mut summary_seen = false;
     let mut open: Option<Vec<&str>> = None;
     for line in lines {
@@ -222,7 +222,7 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
                 "summary".into()
             } else if heading == "open" || heading.starts_with("open ") {
                 // A later Open section replaces an earlier one: reports that grow keep their newest state.
-                open = Some(Vec::new());
+                open = Some(vec![]);
                 "open".into()
             } else {
                 String::new()
@@ -241,14 +241,11 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
                 fields.push((c[1].trim().to_lowercase(), c[2].trim().to_owned()));
             } else if continued && let Some((_, value)) = fields.last_mut() {
                 // Indented lines continue the field above; a nested bullet is one more entry in it.
-                match BULLET.captures(line) {
-                    Some(b) => add_entry(value, b.get(2).map_or("", |m| m.as_str()).trim()),
-                    None => {
-                        if !value.is_empty() {
-                            value.push(' ');
-                        }
-                        value.push_str(line.trim());
+                if let Some(b) = BULLET.captures(line) { add_entry(value, b.get(2).map_or("", |m| m.as_str()).trim()) } else {
+                    if !value.is_empty() {
+                        value.push(' ');
                     }
+                    value.push_str(line.trim());
                 }
             } else if fields.last().is_some_and(|(key, _)| !key.is_empty()) {
                 // A blank or unindented line ends the field.
@@ -291,12 +288,12 @@ pub fn parse(name: &str, text: &str, modified: &str) -> Value {
         .or_else(|| name_date(name))
         .unwrap_or_else(|| local_day(modified));
     let mut seen = BTreeSet::new();
-    let sessions: Vec<String> = UUID
+    let sessions = UUID
         .find_iter(&session_field)
         .map(|m| m.as_str().to_ascii_lowercase())
         .filter(|id| seen.insert(id.clone()))
-        .collect();
-    let title = title.filter(|t| !t.is_empty()).map(|t| clip(&t, 200)).unwrap_or_else(|| title_from(name));
+        .collect::<Vec<_>>();
+    let title = title.filter(|t| !t.is_empty()).map_or_else(|| title_from(name), |t| clip(&t, 200));
     let mut facts = json!({
         "title": title,
         "date": date,
@@ -380,10 +377,10 @@ pub fn close_item(
     let text = files::text_nofollow(&file, MAX_BYTES)
         .ok_or("That report can't be read: it is gone, over 2 MB, or not UTF-8 text")?;
     let facts = parse(id, &text, "");
-    let all: Vec<String> =
-        facts["items"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    let all =
+        facts["items"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
     let closed = closed_items(env)?;
-    let pool: Vec<&String> = all.iter().filter(|i| closed[id][item_key(i)].is_object() == (state == "open")).collect();
+    let pool = all.iter().filter(|i| closed[id][item_key(i)].is_object() == (state == "open")).collect::<Vec<_>>();
     let chosen = match item {
         ItemName::Exact(exact) => match pool.iter().find(|i| i.as_str() == exact) {
             Some(found) => *found,
@@ -398,12 +395,12 @@ pub fn close_item(
             Ok(0) => return Err("Items are numbered from 1".into()),
             Ok(n) => *pool.get(n - 1).ok_or("No item has that number")?,
             _ => {
-                let words: Vec<String> = item.split_whitespace().map(str::to_lowercase).collect();
+                let words = item.split_whitespace().map(str::to_lowercase).collect::<Vec<_>>();
                 if words.is_empty() {
                     return Err("Name the item by its number or by words from it".into());
                 }
-                let matches: Vec<&&String> =
-                    pool.iter().filter(|i| words.iter().all(|w| i.to_lowercase().contains(w))).collect();
+                let matches =
+                    pool.iter().filter(|i| words.iter().all(|w| i.to_lowercase().contains(w))).collect::<Vec<_>>();
                 match matches.as_slice() {
                     [one] => **one,
                     [] => {
@@ -473,12 +470,12 @@ fn title_from(name: &str) -> String {
 }
 
 fn first_paragraph(lines: &[&str]) -> String {
-    let text: Vec<String> = lines
+    let text = lines
         .iter()
         .skip_while(|l| l.trim().is_empty())
         .take_while(|l| !l.trim().is_empty())
         .map(|l| BULLET.captures(l).map_or_else(|| l.trim().to_owned(), |b| b[2].trim().to_owned()))
-        .collect();
+        .collect::<Vec<_>>();
     readers::strip_md(&text.join(" "))
 }
 
@@ -497,7 +494,7 @@ fn add_entry(text: &mut String, entry: &str) {
 /// One entry per bullet or numbered line; indented lines belong to the entry above. A section without a
 /// list counts each paragraph as one entry.
 fn open_items(lines: &[&str]) -> Vec<String> {
-    let mut items: Vec<String> = Vec::new();
+    let mut items: Vec<String> = vec![];
     let mut current: Option<String> = None;
     let mut paragraph = false;
     for line in lines {
@@ -614,30 +611,30 @@ impl Linker {
     /// it, and the rest are about the one project the report's sessions worked in. Where they worked in none or in
     /// several, an item that names no project is about none of them.
     fn items_by_project(&self, env: &Env, facts: &Value, projects: &[String], items: &[String]) -> Value {
-        let worked: Vec<&String> = {
+        let worked = {
             let worked = self.worked_in(env, facts);
-            projects.iter().filter(|p| worked.contains(*p)).collect()
+            projects.iter().filter(|p| worked.contains(*p)).collect::<Vec<_>>()
         };
         let mut by: serde_json::Map<String, Value> =
             projects.iter().map(|p| (p.clone(), json!({"open":[],"openCount":0}))).collect();
         for item in items {
-            let named: Vec<&String> = projects
+            let named = projects
                 .iter()
                 .filter(|p| Path::new(p).file_name().is_some_and(|name| names(item, &name.to_string_lossy())))
-                .collect();
+                .collect::<Vec<_>>();
             let about = if !named.is_empty() {
                 named
             } else if worked.len() == 1 {
                 worked.clone()
             } else {
-                Vec::new()
+                vec![]
             };
             for project in about {
                 let entry = &mut by[project.as_str()];
                 if let Some(open) = entry["open"].as_array_mut().filter(|open| open.len() < OPEN_ITEMS) {
                     open.push(json!(item));
                 }
-                entry["openCount"] = json!(entry["openCount"].as_u64().unwrap_or(0) + 1);
+                entry["openCount"] = json!(entry["openCount"].as_u64().unwrap_or_default() + 1);
             }
         }
         Value::Object(by)
@@ -696,8 +693,8 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
                 return None;
             }
             let listed = if facts["items"].is_array() { &facts["items"] } else { &facts["open"] };
-            let items: Vec<String> =
-                listed.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            let items =
+                listed.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
             let (open, done) = still_open(&items, &closed[c.name.as_str()]);
             let projects = linker.link(env, &facts);
             // Which project each item is about, so a project shows only its own.
@@ -712,7 +709,7 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
                 "sessions": facts["sessions"],
                 "projects": projects,
                 "open": open.into_iter().take(OPEN_ITEMS).collect::<Vec<_>>(),
-                "openCount": (facts["openCount"].as_u64().unwrap_or(0) as usize).saturating_sub(done),
+                "openCount": (facts["openCount"].as_u64().unwrap_or_default() as usize).saturating_sub(done),
             });
             if let Some(by_project) = by_project {
                 report["byProject"] = by_project;
@@ -734,8 +731,8 @@ pub fn attach(env: &Env, snapshot: &mut Value) {
         .collect();
     cache.save(env);
     let key =
-        |r: &Value| (r["date"].as_str().unwrap_or("").to_owned(), r["modified"].as_str().unwrap_or("").to_owned());
-    reports.sort_by(|a, b| (key(b), b["id"].as_str().unwrap_or("")).cmp(&(key(a), a["id"].as_str().unwrap_or(""))));
+        |r: &Value| (r["date"].as_str().unwrap_or_default().to_owned(), r["modified"].as_str().unwrap_or_default().to_owned());
+    reports.sort_by(|a, b| (key(b), b["id"].as_str().unwrap_or_default()).cmp(&(key(a), a["id"].as_str().unwrap_or_default())));
     snapshot["reportsDir"] = json!({"path":dir,"total":total});
     snapshot["reports"] = json!(reports);
 }
@@ -778,7 +775,7 @@ pub fn read(env: &Env, snapshot: &Value, id: &str) -> Result<Value> {
     Ok(json!({"id":id,"file":file,"raw":raw}))
 }
 
-fn boundary(text: &str, mut at: usize, forward: bool) -> usize {
+const fn boundary(text: &str, mut at: usize, forward: bool) -> usize {
     while !text.is_char_boundary(at) {
         if forward { at += 1 } else { at -= 1 }
     }
@@ -797,15 +794,15 @@ fn search_until(env: &Env, snapshot: &Value, ids: &[&str], query: &str, limit: u
         return Err("Search for 1 to 200 characters".into());
     }
     let pattern = |text: &str| RegexBuilder::new(text).case_insensitive(true).build().map_err(|e| e.to_string());
-    let terms: Vec<&str> = query.split_whitespace().take(12).collect();
-    let words: Vec<Regex> = terms.iter().map(|w| pattern(&regex::escape(w))).collect::<Result<_>>()?;
+    let terms = query.split_whitespace().take(12).collect::<Vec<_>>();
+    let words = terms.iter().map(|w| pattern(&regex::escape(w))).collect::<Result<Vec<_>>>()?;
     // The snippet shows the words together where they are, else the most telling one.
     let phrase = pattern(&terms.iter().map(|w| regex::escape(w)).collect::<Vec<_>>().join(r"\s+"))?;
     let longest = terms.iter().enumerate().max_by_key(|(_, w)| w.chars().count()).map_or(0, |(i, _)| i);
     let dir = scanned_folder(env, snapshot)?;
     let started = Instant::now();
     let mut budget: u64 = 64 * 1024 * 1024;
-    let mut hits = Vec::new();
+    let mut hits = vec![];
     for id in ids {
         if hits.len() >= limit {
             break;
@@ -817,7 +814,7 @@ fn search_until(env: &Env, snapshot: &Value, ids: &[&str], query: &str, limit: u
             continue;
         }
         let Some(text) = files::text_nofollow(&dir.join(id), MAX_BYTES) else { continue };
-        budget = budget.saturating_sub(text.len() as u64);
+        budget = budget.saturating_sub(text.len() as _);
         if !words.iter().all(|w| w.is_match(&text)) {
             continue;
         }
@@ -857,12 +854,12 @@ pub fn open(env: &Env, snapshot: &Value, apps: &Value, what: &str, id: &str) -> 
 
 /// The read-only report requests, answered from a snapshot without the engine lock.
 pub fn request(env: &Env, snapshot: &Value, apps: &Value, name: &str, body: &Value) -> Result<Value> {
-    let text = |key: &str| body[key].as_str().unwrap_or("");
+    let text = |key: &str| body[key].as_str().unwrap_or_default();
     match name {
         "reports/read" => read(env, snapshot, text("id")),
         "reports/search" => {
-            let ids: Vec<&str> =
-                snapshot["reports"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect();
+            let ids =
+                snapshot["reports"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect::<Vec<_>>();
             search(env, snapshot, &ids, text("query"), 100).map(Value::from)
         }
         "reports/open" => open(env, snapshot, apps, text("what"), text("id")),
@@ -906,18 +903,18 @@ pub fn list(
     let mut snippets: HashMap<String, Value> = HashMap::new();
     let mut partial = false;
     if let Some(query) = query {
-        let ids: Vec<&str> = reports.iter().filter_map(|r| r["id"].as_str()).collect();
+        let ids = reports.iter().filter_map(|r| r["id"].as_str()).collect::<Vec<_>>();
         // Every match, so the total is right on every page, unless the search runs out of its time or size budget.
         let (hits, stopped) = search_until(env, snapshot, &ids, query, ids.len())?;
         partial = stopped;
         for hit in hits {
-            snippets.insert(hit["id"].as_str().unwrap_or("").to_owned(), hit["snippet"].clone());
+            snippets.insert(hit["id"].as_str().unwrap_or_default().to_owned(), hit["snippet"].clone());
         }
-        reports.retain(|r| snippets.contains_key(r["id"].as_str().unwrap_or("")));
+        reports.retain(|r| snippets.contains_key(r["id"].as_str().unwrap_or_default()));
     }
     let total = reports.len();
     let more = partial || total > offset.saturating_add(limit);
-    let out: Vec<Value> = reports
+    let out = reports
         .into_iter()
         .skip(offset)
         .take(limit)
@@ -930,12 +927,12 @@ pub fn list(
                     out[key] = r[key].clone();
                 }
             }
-            if let Some(snippet) = snippets.get(r["id"].as_str().unwrap_or("")) {
+            if let Some(snippet) = snippets.get(r["id"].as_str().unwrap_or_default()) {
                 out["snippet"] = snippet.clone();
             }
             out
         })
-        .collect();
+        .collect::<Vec<_>>();
     let mut answer =
         json!({"folder":{"path":dir["path"],"total":dir["total"]},"reports":out,"total":total,"more":more});
     if partial {

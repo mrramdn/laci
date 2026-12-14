@@ -117,7 +117,7 @@ struct Found {
     kind: &'static str,
     typ: Option<&'static str>,
     git: bool,
-    children: Vec<Found>,
+    children: Vec<Self>,
 }
 impl Found {
     fn has_repo(&self) -> bool {
@@ -177,10 +177,10 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
             kind: "project",
             typ: Some(if code || !markdown { "code" } else { "docs" }),
             git,
-            children: Vec::new(),
+            children: vec![],
         });
     }
-    let mut children = Vec::new();
+    let mut children = vec![];
     if depth < max {
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -199,7 +199,7 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
         }
     }
     if code && !children.iter().any(Found::has_repo) {
-        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("code"), git, children: Vec::new() });
+        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("code"), git, children: vec![] });
     }
     if !children.is_empty() {
         return Some(Found { path: path.to_owned(), kind: "folder", typ: None, git, children });
@@ -207,7 +207,7 @@ fn detect(env: &Env, path: &Path, skip: &Skip<'_>, depth: usize, max: usize, gra
     if (depth > 0 || explicitly_archived(path))
         && (agent_paths.contains(path) || regular.iter().any(|f| DOCS.is_match(f)))
     {
-        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("docs"), git, children: Vec::new() });
+        return Some(Found { path: path.to_owned(), kind: "project", typ: Some("docs"), git, children: vec![] });
     }
     None
 }
@@ -274,7 +274,7 @@ fn roots(env: &Env, cfg: &Value) -> Vec<PathBuf> {
     let mut roots: Vec<_> = if let Some(list) = cfg["roots"].as_array() {
         list.iter().filter_map(Value::as_str).map(|s| paths::expand(s, &env.home)).filter(|p| p.is_absolute()).collect()
     } else {
-        Vec::new()
+        vec![]
     };
     if let Some(dir) = configured_archive(env, cfg)
         && dir.is_absolute()
@@ -338,14 +338,14 @@ fn build(
     started: Instant,
 ) -> Result<Value> {
     let root_ids: Vec<_> = found.iter().map(|f| f.path.to_string_lossy().into_owned()).collect();
-    let mut blanks = Vec::new();
+    let mut blanks = vec![];
     let archive_dir = configured_archive(env, &config::load(env));
     for f in &found {
         found_nodes(env, f, None, archive_dir.as_deref(), &mut blanks);
     }
     // Bound subprocess and disk concurrency, even on hosts reporting many CPU cores.
     let pool = rayon::ThreadPoolBuilder::new().num_threads(6).build().map_err(|e| e.to_string())?;
-    env.progress.start(Step::Projects, blanks.len() as u64, 0);
+    env.progress.start(Step::Projects, blanks.len() as _, 0);
     let done = env.progress.until_done();
     let enriched: Vec<_> = pool.install(|| {
         blanks
@@ -381,24 +381,24 @@ fn build(
         enriched.into_iter().filter_map(|n| Some((n["id"].as_str()?.to_owned(), n))).collect();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for n in nodes.values() {
-        *counts.entry(n["name"].as_str().unwrap_or("").to_owned()).or_default() += 1;
+        *counts.entry(n["name"].as_str().unwrap_or_default().to_owned()).or_default() += 1;
     }
     let names: BTreeMap<_, _> =
-        nodes.iter().map(|(id, n)| (id.clone(), n["name"].as_str().unwrap_or("").to_owned())).collect();
+        nodes.iter().map(|(id, n)| (id.clone(), n["name"].as_str().unwrap_or_default().to_owned())).collect();
     for n in nodes.values_mut() {
-        let name = n["name"].as_str().unwrap_or("");
+        let name = n["name"].as_str().unwrap_or_default();
         let label = if let Some(parent) = n["parent"].as_str().and_then(|id| names.get(id))
-            && (counts.get(name).copied().unwrap_or(0) > 1 || GENERIC_NAME.is_match(name))
+            && (counts.get(name).copied().unwrap_or_default() > 1 || GENERIC_NAME.is_match(name))
         {
             format!("{parent}/{name}")
         } else {
             name.to_owned()
         };
         n["label"] = json!(label);
-        let path = Path::new(n["path"].as_str().unwrap_or(""));
+        let path = Path::new(n["path"].as_str().unwrap_or_default());
         for c in on.iter().filter(|c| c["link"]["kind"] == "inside") {
             if let Some(item) = agents::read_inside(env, c, path) {
-                history.items.insert(item["id"].as_str().unwrap_or("").to_owned(), item);
+                history.items.insert(item["id"].as_str().unwrap_or_default().to_owned(), item);
             }
         }
     }
@@ -425,7 +425,7 @@ pub fn refresh_agents(env: &Env, snapshot: &mut Value) -> Result<bool> {
     let on = agents::connectors(env, &cfg);
     let mut history = agents::read_all(env, &on);
     let found = find(env, &cfg, &history.paths);
-    let mut graph = Vec::new();
+    let mut graph = vec![];
     let archive_dir = configured_archive(env, &cfg);
     for node in &found {
         found_nodes(env, node, None, archive_dir.as_deref(), &mut graph);
@@ -526,7 +526,7 @@ fn nearest(nodes: &Value, path: &str) -> Option<String> {
         .as_object()?
         .values()
         .filter(|n| n["path"].as_str().is_some_and(|p| paths::within(Path::new(path), Path::new(p))))
-        .max_by_key(|n| n["path"].as_str().unwrap_or("").len())
+        .max_by_key(|n| n["path"].as_str().unwrap_or_default().len())
         .and_then(|n| n["id"].as_str().map(str::to_owned))
 }
 
@@ -557,7 +557,7 @@ fn link(
             .map(|(_, i)| i)
             .filter(|i| i["connector"] == c["id"])
         {
-            let name = Path::new(item["file"].as_str().unwrap_or("")).file_name().unwrap_or_default().to_string_lossy();
+            let name = Path::new(item["file"].as_str().unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
             if let Some(cwd) = by_name.get(name.as_ref()) {
                 item["cwd"] = json!(cwd);
             }
@@ -586,11 +586,11 @@ fn link(
         let Some(c) = on.iter().find(|c| c["id"] == item["connector"]) else {
             continue;
         };
-        let kind = c["link"]["kind"].as_str().unwrap_or("");
+        let kind = c["link"]["kind"].as_str().unwrap_or_default();
         if kind == "mentions" {
-            let text = mentions.get(id).map(String::as_str).unwrap_or("");
+            let text = mentions.get(id).map(String::as_str).unwrap_or_default();
             for n in snapshot["nodes"].as_object_mut().into_iter().flatten().map(|(_, n)| n) {
-                let path = n["path"].as_str().unwrap_or("");
+                let path = n["path"].as_str().unwrap_or_default();
                 let tilde = paths::tilde(Path::new(path), &env.home);
                 if [path, tilde.as_str()].iter().any(|p| {
                     Regex::new(&format!(r"{}(?:$|[^\w./-])", regex::escape(p))).is_ok_and(|re| re.is_match(text))
@@ -625,7 +625,7 @@ fn link(
         .iter()
         .map(|c| {
             let mut state = c.clone();
-            let kind = c["link"]["kind"].as_str().unwrap_or("");
+            let kind = c["link"]["kind"].as_str().unwrap_or_default();
             let mine: Vec<_> = items.iter().filter(|(_, i)| i["connector"] == c["id"]).collect();
             let dir = c["link"]["dir"].as_str().map(Path::new);
             let present =
@@ -654,8 +654,8 @@ fn link(
             if c["id"] == "claude" {
                 state["about"] = json!(format!(
                     "{} · {}",
-                    count(claude.len() as u64, "project folder", "project folders"),
-                    count(sessions as u64, "session", "sessions")
+                    count(claude.len() as _, "project folder", "project folders"),
+                    count(sessions as _, "session", "sessions")
                 ));
             }
             state
@@ -666,8 +666,8 @@ fn link(
         let link=&c["link"];let mut suggestion=json!({"id":c["id"],"name":c["name"],"about":c["about"],"where":agents::where_for(env,link),"found":false,"launch":c["capabilities"]["launch"]==true});
         if link["kind"]=="inside"{
             let hits=snapshot["nodes"].as_object().into_iter().flatten().map(|(_,n)|n).filter(|n|n["kind"]=="project").filter(|n|{
-                let path=Path::new(n["path"].as_str().unwrap_or("")).join(link["path"].as_str().unwrap_or(""));path.exists()&&paths::workspace_path(&path.to_string_lossy(),env).is_ok()
-            }).count();if hits>0{suggestion["found"]=json!(true);suggestion["detail"]=json!(format!("in {}",plural(hits as u64,"project")));}
+                let path=Path::new(n["path"].as_str().unwrap_or_default()).join(link["path"].as_str().unwrap_or_default());path.exists()&&paths::workspace_path(&path.to_string_lossy(),env).is_ok()
+            }).count();if hits>0{suggestion["found"]=json!(true);suggestion["detail"]=json!(format!("in {}",plural(hits as _,"project")));}
         }else if let Some(dir)=link["dir"].as_str().map(Path::new)&&agents::safe(env,dir)&&std::fs::read_dir(dir).is_ok_and(|mut entries|entries.next().is_some()){suggestion["found"]=json!(true);suggestion["detail"]=json!("History found");}suggestion
     }).collect();
     snapshot["suggestions"] = json!(suggestions);
@@ -687,10 +687,10 @@ fn link(
         let at = string(&backup, "at").to_owned();
         let (live, pending) = {
             let claude = &snapshot["claude"];
-            let sessions: Vec<&Value> = array(&snapshot["sessions"])
+            let sessions = array(&snapshot["sessions"])
                 .iter()
                 .filter(|s| s["backup"] != true && copied_by(choice.as_ref(), claude, on, s))
-                .collect();
+                .collect::<Vec<_>>();
             // At risk: what changed after the last run, and what is older but not in the copy as that run left it:
             // one the run didn't take because it was chosen since, or one Laci moved into a chosen project since.
             // One an earlier run copied as it is now is safe.
@@ -704,10 +704,10 @@ fn link(
             let pending = ran.then(|| {
                 sessions.iter().copied().filter(|&s| string(s, "updatedAt") > at.as_str() || !taken(s)).count()
             });
-            let live: Vec<(String, String)> = sessions
+            let live = sessions
                 .iter()
                 .map(|s| (string(s, "provider").to_owned(), string(s, "updatedAt").to_owned()))
-                .collect();
+                .collect::<Vec<_>>();
             (live, pending)
         };
         if let Some(pending) = pending {
@@ -728,8 +728,8 @@ fn link(
                     folders.entry(cwd).or_insert_with(|| nearest(&snapshot["nodes"], cwd));
                 }
             }
-            let left: BTreeSet<&String> = folders.values().flatten().collect();
-            let missing: Vec<&PathBuf> = choice.chosen().iter().filter(|path| !path.exists()).collect();
+            let left = folders.values().flatten().collect::<BTreeSet<_>>();
+            let missing = choice.chosen().iter().filter(|path| !path.exists()).collect::<Vec<_>>();
             backup["only"] = json!({"paths":choice.chosen(),"outside":choice.outside(),"notCopied":left.len(),
                 "missing":missing});
         }
@@ -819,10 +819,10 @@ fn copied_by(choice: Option<&crate::copy_choice::Choice>, claude: &Value, on: &[
     folders.is_empty() || folders.iter().any(|folder| choice.wants(Path::new(folder)))
 }
 fn string<'a>(v: &'a Value, key: &str) -> &'a str {
-    v[key].as_str().unwrap_or("")
+    v[key].as_str().unwrap_or_default()
 }
 fn u(v: &Value, key: &str) -> u64 {
-    v[key].as_u64().unwrap_or(0)
+    v[key].as_u64().unwrap_or_default()
 }
 pub fn plural(n: u64, unit: &str) -> String {
     format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
@@ -853,7 +853,7 @@ pub fn bytes(n: u64) -> String {
 }
 fn shortest(mut paths: Vec<String>) -> Vec<String> {
     paths.sort_by_key(String::len);
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<String> = vec![];
     for p in paths {
         if !out.iter().any(|r| paths::within(Path::new(&p), Path::new(r))) {
             out.push(p);
@@ -875,7 +875,7 @@ pub fn gone_starts(c: &Value) -> Vec<String> {
     )
 }
 pub fn stale_roots(c: &Value) -> Vec<String> {
-    if c["path"].is_string() { gone_starts(c) } else { Vec::new() }
+    if c["path"].is_string() { gone_starts(c) } else { vec![] }
 }
 pub fn stale_cwds(c: &Value) -> Vec<(String, u64)> {
     let roots = stale_roots(c);
@@ -884,7 +884,7 @@ pub fn stale_cwds(c: &Value) -> Vec<(String, u64)> {
         .into_iter()
         .flatten()
         .filter(|(p, _)| roots.iter().any(|r| paths::within(Path::new(p), Path::new(r))))
-        .map(|(p, n)| (p.clone(), n.as_u64().unwrap_or(0)))
+        .map(|(p, n)| (p.clone(), n.as_u64().unwrap_or_default()))
         .collect()
 }
 
@@ -897,7 +897,7 @@ fn settle(env: &Env, snapshot: &mut Value) {
         if activity["at"].as_str().is_none_or(str::is_empty) {
             activity = Value::Null;
         }
-        let mut dates = Vec::new();
+        let mut dates = vec![];
         for name in array(&n["agents"]["claude"]).iter().filter_map(Value::as_str) {
             if let Some(at) = snapshot["claude"][name]["sessions"][0]["at"].as_str() {
                 dates.push(at.to_owned());
@@ -949,7 +949,7 @@ fn deadline_issue(days: i64) -> Option<(&'static str, &'static str, String)> {
     })
 }
 fn issues(env: &Env, n: &Value, claude: &Value) -> Vec<Value> {
-    let mut out = Vec::new();
+    let mut out = vec![];
     let g = &n["git"];
     if n["kind"] == "project" {
         if g.is_object() {
@@ -1113,9 +1113,9 @@ fn issues(env: &Env, n: &Value, claude: &Value) -> Vec<Value> {
         _ => 2,
     });
     // Checks the user muted for this project stay listed, marked, so they can be unmuted again.
-    let quiet: Vec<&str> = n["meta"]["quiet"].as_str().unwrap_or("").split(',').map(str::trim).collect();
+    let quiet = n["meta"]["quiet"].as_str().unwrap_or_default().split(',').map(str::trim).collect::<Vec<_>>();
     for i in &mut out {
-        if quiet.contains(&i["code"].as_str().unwrap_or("")) {
+        if quiet.contains(&i["code"].as_str().unwrap_or_default()) {
             i["muted"] = json!(true);
         }
     }
@@ -1155,9 +1155,7 @@ pub fn archive_dest(env: &Env, node: &Value, roots: &[PathBuf]) -> Result<PathBu
     }
     let root = roots
         .iter()
-        .find(|r| paths::within(path, r) && r.as_path() != path)
-        .map(PathBuf::as_path)
-        .unwrap_or_else(|| path.parent().unwrap_or(path));
+        .find(|r| paths::within(path, r) && r.as_path() != path).map_or_else(|| path.parent().unwrap_or(path), PathBuf::as_path);
     let mut dir = path.parent().unwrap_or(root);
     while paths::within(dir, root) {
         if dir.join("_archive").is_dir() {
@@ -1194,7 +1192,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
             .into_iter()
             .flatten()
             .filter(|(p, _)| paths::within(Path::new(p), from))
-            .map(|(_, n)| n.as_u64().unwrap_or(0))
+            .map(|(_, n)| n.as_u64().unwrap_or_default())
             .sum::<u64>()
             + stale_cwds(c).iter().map(|(_, n)| n).sum::<u64>();
         if lines > 0 {
@@ -1202,7 +1200,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
         }
         // The memory files that name the old place, as the move rewrites them (`ops::move_project`).
         let listed =
-            if array(&c["memory"]).is_empty() { Vec::new() } else { agents::memory_files(Path::new(string(c, "dir"))) };
+            if array(&c["memory"]).is_empty() { vec![] } else { agents::memory_files(Path::new(string(c, "dir"))) };
         let memory = listed
             .iter()
             .filter(|file| {
@@ -1232,7 +1230,7 @@ pub fn move_ops(env: &Env, from: &Path, to: &Path, snapshot: &Value) -> Vec<Valu
             continue;
         }
         if c["link"]["kind"] == "cwd" {
-            ops.push(json!({"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"detail":format!("{} in {}",plural(mine.iter().map(|i|u(i,"lines")).sum(),"line"),plural(mine.len() as u64,"file"))}));
+            ops.push(json!({"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"detail":format!("{} in {}",plural(mine.iter().map(|i|u(i,"lines")).sum(),"line"),plural(mine.len() as _,"file"))}));
         } else if c["link"]["kind"] == "named" {
             for it in mine {
                 let path = Path::new(string(it, "cwd"));
@@ -1345,9 +1343,9 @@ pub fn archive_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
             plural(earlier, "earlier archived item")
         ));
     }
-    let inside = if group { projects_below(snapshot, n) } else { Vec::new() };
+    let inside = if group { projects_below(snapshot, n) } else { vec![] };
     let mut travels: Vec<_> = if group {
-        vec![format!("{} and everything else in it", plural(inside.len() as u64, "project"))]
+        vec![format!("{} and everything else in it", plural(inside.len() as _, "project"))]
     } else {
         array(&n["agents"]["aiFiles"])
             .iter()
@@ -1359,11 +1357,11 @@ pub fn archive_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
     let mut mentions = BTreeSet::new();
     let mut mentioned = 0;
     // A group's own history and that of every folder and project in it.
-    let held: Vec<&Value> = std::iter::once(n)
+    let held = std::iter::once(n)
         .chain(all_nodes(snapshot).filter(|m| {
             group && m["path"] != n["path"] && paths::within(Path::new(string(m, "path")), Path::new(string(n, "path")))
         }))
-        .collect();
+        .collect::<Vec<_>>();
     for id in held.iter().flat_map(|m| array(&m["agents"]["items"])).filter_map(Value::as_str) {
         let item = &snapshot["items"][id];
         let Some(c) = array(&snapshot["connectors"]).iter().find(|c| c["id"] == item["connector"]) else {
@@ -1442,7 +1440,7 @@ pub(crate) fn joining(env: &Env, source: &Path, dest: &Path) -> Result<u64> {
             return Err(earlier(dest, entry.file_name().as_os_str()));
         }
     }
-    Ok(files::entries(dest).iter().filter(|e| e.file_name() != crate::sidecar::SIDECAR).count() as u64)
+    Ok(files::entries(dest).iter().filter(|e| e.file_name() != crate::sidecar::SIDECAR).count() as _)
 }
 
 /// The folder a git `gitdir` line or file names, read from `file`: relative to the folder `file` is in.
@@ -1461,7 +1459,7 @@ fn worktrees_apart(env: &Env, p: &Value, folder: &Path) -> Vec<Value> {
     let path = Path::new(string(p, "path"));
     let git = path.join(".git");
     let outside = |place: &Path| !paths::within(place, folder);
-    let mut apart = Vec::new();
+    let mut apart = vec![];
     if git.is_dir() {
         for entry in files::entries(&git.join("worktrees")) {
             let file = entry.path().join("gitdir");
@@ -1738,7 +1736,7 @@ pub fn restore_plan(env: &Env, snapshot: &Value, id: &str, destination: Option<&
             Some(dest.as_path()),
         ));
     }
-    let mut ops = Vec::new();
+    let mut ops = vec![];
     if old_link {
         ops.push(json!({"kind":"unlink","label":"Remove the old link","from":paths::tilde(&dest,&env.home),"to":paths::tilde(&source,&env.home)}));
     }
@@ -1774,7 +1772,7 @@ fn plan(env: &Env, snapshot: &mut Value) {
     }
     for id in &ids {
         if snapshot["nodes"][id]["kind"] == "folder" {
-            snapshot["nodes"][id]["projectCount"] = json!(held.get(id).copied().unwrap_or(0));
+            snapshot["nodes"][id]["projectCount"] = json!(held.get(id).copied().unwrap_or_default());
         }
     }
     for id in ids {
@@ -1829,11 +1827,11 @@ pub fn dismissed(env: &Env) -> BTreeMap<String, String> {
 
 fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
     let nodes: Vec<_> = snapshot["nodes"].as_object().into_iter().flatten().map(|(_, n)| n).collect();
-    let mut out = Vec::new();
+    let mut out = vec![];
     let quarantine = env.data_dir.join("orphans");
     for name in array(&snapshot["orphans"]["claude"]).iter().filter_map(Value::as_str) {
         let c = &snapshot["claude"][name];
-        let what = history_size(array(&c["sessions"]).len() as u64, array(&c["memory"]).len() as u64);
+        let what = history_size(array(&c["sessions"]).len() as _, array(&c["memory"]).len() as _);
         let mut candidates: Vec<_> = nodes
             .iter()
             .filter(|n| name.ends_with(&format!("-{}", paths::enc(string(n, "name")))))
@@ -1850,9 +1848,9 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         candidates.sort_by_key(|(_, exact)| !exact);
         if let Some((n, exact)) = candidates.first() {
             let mut ops = vec![
-                json!({"kind":"rename","label":"Move Claude sessions + memory","from":gone_starts(c).first().map(|p|paths::tilde(Path::new(p),&env.home)).unwrap_or_else(||paths::tilde(Path::new(string(c,"dir")),&env.home)),"to":paths::tilde(Path::new(string(n,"path")),&env.home),"detail":what}),
+                json!({"kind":"rename","label":"Move Claude sessions + memory","from":gone_starts(c).first().map_or_else(||paths::tilde(Path::new(string(c,"dir")),&env.home), |p|paths::tilde(Path::new(p),&env.home)),"to":paths::tilde(Path::new(string(n,"path")),&env.home),"detail":what}),
             ];
-            let lines: u64 = c["cwds"].as_object().into_iter().flatten().map(|(_, n)| n.as_u64().unwrap_or(0)).sum();
+            let lines: u64 = c["cwds"].as_object().into_iter().flatten().map(|(_, n)| n.as_u64().unwrap_or_default()).sum();
             if lines > 0 {
                 ops.push(json!({"kind":"rewrite","label":"Rewrite cwd in Claude logs","detail":format!("{} → {}",plural(lines,"line"),paths::tilde(Path::new(string(n,"path")),&env.home))}));
             }
@@ -1869,7 +1867,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         .filter(|c| c["path"].is_string() && !stale_cwds(c).is_empty())
         .collect();
     if !half.is_empty() {
-        out.push(json!({"id":"migration:stale-cwd","category":"migration","title":format!("Finish {}",count(half.len() as u64,"half-done move","half-done moves")),"say":{"form":"finishedMoves","moves":half.len()},"why":"These session folders were renamed after a move, but their logs still record the old path. Search, stats and the next move would get it wrong.","confidence":"high","ops":half.iter().map(|c|{let stale=stale_cwds(c);json!({"kind":"rewrite","label":paths::tilde(Path::new(string(c,"path")),&env.home),"from":stale.iter().map(|(p,_)|paths::tilde(Path::new(p),&env.home)).collect::<Vec<_>>().join(", "),"to":paths::tilde(Path::new(string(c,"path")),&env.home),"detail":plural(stale.iter().map(|(_,n)|n).sum(),"line")})}).collect::<Vec<_>>(),"action":{"type":"rewrite-claude","items":half.iter().map(|c|json!({"dir":c["dir"],"pairs":stale_roots(c).iter().map(|r|json!([r,c["path"]])).collect::<Vec<_>>()})).collect::<Vec<_>>()}}));
+        out.push(json!({"id":"migration:stale-cwd","category":"migration","title":format!("Finish {}",count(half.len() as _,"half-done move","half-done moves")),"say":{"form":"finishedMoves","moves":half.len()},"why":"These session folders were renamed after a move, but their logs still record the old path. Search, stats and the next move would get it wrong.","confidence":"high","ops":half.iter().map(|c|{let stale=stale_cwds(c);json!({"kind":"rewrite","label":paths::tilde(Path::new(string(c,"path")),&env.home),"from":stale.iter().map(|(p,_)|paths::tilde(Path::new(p),&env.home)).collect::<Vec<_>>().join(", "),"to":paths::tilde(Path::new(string(c,"path")),&env.home),"detail":plural(stale.iter().map(|(_,n)|n).sum(),"line")})}).collect::<Vec<_>>(),"action":{"type":"rewrite-claude","items":half.iter().map(|c|json!({"dir":c["dir"],"pairs":stale_roots(c).iter().map(|r|json!([r,c["path"]])).collect::<Vec<_>>()})).collect::<Vec<_>>()}}));
     }
     let mut groups: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for id in array(&snapshot["orphans"]["items"]).iter().filter_map(Value::as_str) {
@@ -1907,14 +1905,14 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
             None
         };
         if let Some((n, old, current)) = formerly {
-            let source = cwd.unwrap_or("");
+            let source = cwd.unwrap_or_default();
             let target = relocated(Path::new(&old), Path::new(&current), Path::new(source));
-            out.push(json!({"id":format!("orphan:{id}:{source}"),"category":"reconnect","title":format!("Reconnect {} {} {} to {}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")},string(n,"label")),"say":{"form":"reconnected","name":n["label"]},"why":format!("{} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.",string(n,"label"),paths::tilde(Path::new(&old),&env.home)),"confidence":"high","nodeId":n["id"],"ops":[{"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"from":paths::tilde(Path::new(source),&env.home),"to":paths::tilde(&target,&env.home),"detail":format!("{} in {}",plural(list.iter().map(|x|u(x,"lines")).sum(),"line"),plural(list.len() as u64,"file"))}],"action":{"type":"rewrite-logs","field":c["link"]["field"],"files":list.iter().map(|x|x["file"].clone()).collect::<Vec<_>>(),"pairs":[[old,current]]}}));
+            out.push(json!({"id":format!("orphan:{id}:{source}"),"category":"reconnect","title":format!("Reconnect {} {} {} to {}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")},string(n,"label")),"say":{"form":"reconnected","name":n["label"]},"why":format!("{} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.",string(n,"label"),paths::tilde(Path::new(&old),&env.home)),"confidence":"high","nodeId":n["id"],"ops":[{"kind":"rewrite","label":format!("Rewrite paths in {} logs",string(c,"name")),"from":paths::tilde(Path::new(source),&env.home),"to":paths::tilde(&target,&env.home),"detail":format!("{} in {}",plural(list.iter().map(|x|u(x,"lines")).sum(),"line"),plural(list.len() as _,"file"))}],"action":{"type":"rewrite-logs","field":c["link"]["field"],"files":list.iter().map(|x|x["file"].clone()).collect::<Vec<_>>(),"pairs":[[old,current]]}}));
             continue;
         }
         let store = Path::new(string(&c["link"], "dir"));
         let name = Path::new(cwd.unwrap_or(string(first, "file"))).file_name().unwrap_or_default().to_string_lossy();
-        out.push(json!({"id":format!("orphan:{id}:{}",cwd.unwrap_or(string(first,"file"))),"category":"orphan","title":format!("{} {} {} for deleted {name}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")}),"say":{"form":"chatsForDeleted","name":name},"why":format!("{} no longer exists. Last used {}.",cwd.map(|p|paths::tilde(Path::new(p),&env.home)).unwrap_or_else(||"Its folder".into()),string(first,"at").get(..10).unwrap_or("unknown")),"confidence":"med","ops":list.iter().map(|x|json!({"kind":"move","label":"Quarantine (restorable)","from":paths::tilde(Path::new(string(x,"file")),&env.home),"to":paths::tilde(&quarantine.join(id),&env.home)})).collect::<Vec<_>>(),"action":{"type":"quarantine","moves":list.iter().map(|x|json!({"from":x["file"],"to":Path::new(id).join(Path::new(string(x,"file")).strip_prefix(store).unwrap_or_else(|_|Path::new(string(x,"file")).file_name().map(Path::new).unwrap_or(Path::new("history"))))})).collect::<Vec<_>>()}}));
+        out.push(json!({"id":format!("orphan:{id}:{}",cwd.unwrap_or(string(first,"file"))),"category":"orphan","title":format!("{} {} {} for deleted {name}",list.len(),string(c,"name"),if list.len()==1{unit.to_owned()}else{format!("{unit}s")}),"say":{"form":"chatsForDeleted","name":name},"why":format!("{} no longer exists. Last used {}.",cwd.map_or_else(||"Its folder".into(), |p|paths::tilde(Path::new(p),&env.home)),string(first,"at").get(..10).unwrap_or("unknown")),"confidence":"med","ops":list.iter().map(|x|json!({"kind":"move","label":"Quarantine (restorable)","from":paths::tilde(Path::new(string(x,"file")),&env.home),"to":paths::tilde(&quarantine.join(id),&env.home)})).collect::<Vec<_>>(),"action":{"type":"quarantine","moves":list.iter().map(|x|json!({"from":x["file"],"to":Path::new(id).join(Path::new(string(x,"file")).strip_prefix(store).unwrap_or_else(|_|Path::new(string(x,"file")).file_name().map_or(Path::new("history"), Path::new)))})).collect::<Vec<_>>()}}));
     }
     for n in &nodes {
         // Work that is not committed or not pushed is dealt with first; Today lists it as at risk.
@@ -1938,7 +1936,7 @@ fn proposals(env: &Env, snapshot: &Value) -> Vec<Value> {
         })
         .collect();
     if !heavy.is_empty() {
-        out.push(json!({"id":"space:inactive","category":"space","title":format!("Free {} from {}",bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),count(heavy.len() as u64,"inactive project","inactive projects")),"say":{"form":"freed","size":bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),"projects":heavy.len()},"why":"Dependencies and build output in archived or dormant projects. They are deleted for good; a fresh install or build brings them back.","confidence":"high","action":{"type":"clear","paths":heavy.iter().flat_map(|n|array(&n["size"]["parts"]).iter().map(|p|Path::new(string(n,"path")).join(string(p,"path")))).collect::<Vec<_>>()},"ops":heavy.iter().map(|n|json!({"kind":"delete","label":n["label"],"detail":format!("{} · {}",bytes(u(&n["size"],"reclaimable")),array(&n["size"]["parts"]).iter().map(|p|string(p,"path")).collect::<Vec<_>>().join(", "))})).collect::<Vec<_>>()}));
+        out.push(json!({"id":"space:inactive","category":"space","title":format!("Free {} from {}",bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),count(heavy.len() as _,"inactive project","inactive projects")),"say":{"form":"freed","size":bytes(heavy.iter().map(|n|u(&n["size"],"reclaimable")).sum()),"projects":heavy.len()},"why":"Dependencies and build output in archived or dormant projects. They are deleted for good; a fresh install or build brings them back.","confidence":"high","action":{"type":"clear","paths":heavy.iter().flat_map(|n|array(&n["size"]["parts"]).iter().map(|p|Path::new(string(n,"path")).join(string(p,"path")))).collect::<Vec<_>>()},"ops":heavy.iter().map(|n|json!({"kind":"delete","label":n["label"],"detail":format!("{} · {}",bytes(u(&n["size"],"reclaimable")),array(&n["size"]["parts"]).iter().map(|p|string(p,"path")).collect::<Vec<_>>().join(", "))})).collect::<Vec<_>>()}));
     }
     let mut same: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for n in &nodes {
@@ -2024,8 +2022,8 @@ mod tests {
             "claude":{"-old-a":{"dir":"/h/.claude/projects/-old-a","path":"/p/a","gone":["/old/a"],
                 "sessions":[{"cwd":"/old/a"}],"cwds":{"/old/a":3}}},
             "items":{},"orphans":{"claude":[],"items":[]},"connectors":[]});
-        let said: BTreeMap<String, Value> =
-            proposals(&env, &snapshot).into_iter().map(|p| (string(&p, "id").to_owned(), p["say"].clone())).collect();
+        let said =
+            proposals(&env, &snapshot).into_iter().map(|p| (string(&p, "id").to_owned(), p["say"].clone())).collect::<BTreeMap<_, _>>();
         assert_eq!(
             said,
             BTreeMap::from([

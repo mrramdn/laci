@@ -40,7 +40,7 @@ impl Running<'_> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         if let Some(lock) = self.0 {
-            let mut engine = lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut engine = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             engine.end_long(self.1);
         }
     }
@@ -69,7 +69,7 @@ impl AppState {
         let _ = self.handle.emit("laci", v);
     }
     fn status(&self) -> Value {
-        let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        let engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         // How far a running scan has come: the window shows it while the first scan runs.
         json!({"type":"status","busy":self.queue.busy(),"revision":engine.revision,"historyPending":engine.history_pending,"progress":engine.service.env.progress.to_json()})
     }
@@ -87,7 +87,7 @@ impl AppState {
     }
     fn refresh(&self, work: Work) {
         let started = Instant::now();
-        let prepared = self.engine.lock().unwrap_or_else(|e| e.into_inner()).prepare(work.refresh.clone());
+        let prepared = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).prepare(work.refresh.clone());
         self.notice(self.status());
         let config_before = config::load(&prepared.env);
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prepared.read()))
@@ -127,7 +127,7 @@ impl AppState {
         }
         let config_ms = config_started.elapsed().as_millis();
         let revision = {
-            let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+            let mut engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if !engine.install(&prepared, snapshot.clone()) {
                 self.queue.retry(work, prepared.refresh);
                 return;
@@ -191,7 +191,7 @@ impl AppState {
         use tauri_plugin_dialog::DialogExt;
         // The dialog runs on the main thread while this thread waits for it. Requests arrive on a blocking worker
         // (see `request`); waiting on the main thread itself would freeze the app.
-        if thread::current().name() == Some("main") {
+        if matches!(thread::current().name(), Some("main")) {
             return Err("The folder picker can't open from the main thread".into());
         }
         let home = self.engine.lock().map_err(|e| e.to_string())?.service.env.home.clone();
@@ -265,14 +265,14 @@ impl AppState {
                         laci_core::activity::record(&record_env, json!({"by":"app","title":format!("Created {project_name}"),"say":{"form":"created","name":project_name},"path":value["path"],"detail":value["warnings"]}));
                     }
                     if let Some(state) = weak.upgrade() {
-                        state.engine.lock().unwrap_or_else(|e| e.into_inner()).finish_creation(result);
+                        state.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).finish_creation(result);
                         state.queue.request(Refresh::full());
                         state.notice(json!({"type":"log"}));
                         state.notice(state.status());
                     }
                 });
                 if let Err(error) = &started {
-                    self.engine.lock().unwrap_or_else(|e| e.into_inner()).finish_creation(&mut Err(error.clone()));
+                    self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).finish_creation(&mut Err(error.clone()));
                     self.queue.request(Refresh::full());
                     self.notice(self.status());
                 }
@@ -384,7 +384,7 @@ impl AppState {
         };
         let running = Running(Some(&self.engine), name);
         let result = laci_core::service::long_action(&env, &snapshot, name, body, "app");
-        let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+        let mut engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         running.end(&mut engine);
         let mut outcome = match result {
             Ok(outcome) => outcome,
@@ -406,7 +406,7 @@ impl AppState {
         Ok(outcome.value)
     }
     fn read_agents_soon(self: &Arc<Self>) {
-        let mut read = self.agents_read.lock().unwrap_or_else(|e| e.into_inner());
+        let mut read = self.agents_read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         match read.0 {
             Some(at) if now < at + AGENT_SETTLE => {
@@ -417,7 +417,7 @@ impl AppState {
                     thread::spawn(move || {
                         thread::sleep(wait);
                         if let Some(state) = weak.upgrade() {
-                            *state.agents_read.lock().unwrap_or_else(|e| e.into_inner()) =
+                            *state.agents_read.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
                                 (Some(Instant::now()), false);
                             state.queue.request(Refresh::agents());
                         }
@@ -432,7 +432,7 @@ impl AppState {
     }
     fn changed(self: &Arc<Self>, changed: Changes) {
         let (env, snapshot) = {
-            let engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
+            let engine = self.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             (engine.service.env.clone(), engine.service.current.clone())
         };
         let Some(snapshot) = snapshot else {
@@ -479,7 +479,7 @@ async fn term_open(
         let (cwd, title, command, run) = if let Some(id) = id {
             let what = what.as_deref().unwrap_or("shell");
             let node = if what == "shell" { service.place(&id)? } else { service.node(&id)? };
-            let (cmd, run, title) = service.action(&node, what, arg.as_deref().unwrap_or(""))?;
+            let (cmd, run, title) = service.action(&node, what, arg.as_deref().unwrap_or_default())?;
             (paths::workspace_path(string(&node, "path"), &service.env)?, title, cmd, run)
         } else {
             (service.env.home.clone(), "~".into(), None, false)
@@ -529,7 +529,7 @@ fn startup_design(design: &str, configured: bool) -> &'static str {
 /// config.json is only compared, never copied into the script. Tauri keeps this script from when the window was
 /// built, so after a switch and a reload it is stale: the page asks for `prefs` to know the saved choices.
 fn init_script(theme: &str, design: &str, configured: bool) -> String {
-    let mut set = Vec::new();
+    let mut set = vec![];
     if let Some(theme) = ["light", "dark"].into_iter().find(|t| *t == theme) {
         set.push(("theme", theme));
     }
@@ -629,7 +629,7 @@ pub fn run(env: Env) -> Result<()> {
                 .visible(false)
                 .initialization_script(script)
                 .build()?;
-            let light = theme == "light" || (theme.is_empty() && window.theme().ok() == Some(tauri::Theme::Light));
+            let light = theme == "light" || (theme.is_empty() && matches!(window.theme().ok(), Some(tauri::Theme::Light)));
             window.set_background_color(Some(background(design, light)))?;
             window.show()?;
             let weak = Arc::downgrade(&state);

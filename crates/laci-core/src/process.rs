@@ -35,13 +35,13 @@ fn absolute_path(path: &Path) -> Option<PathBuf> {
 
 fn host_env_overrides_from(get: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, Option<OsString>)> {
     let Some(appdir) = get("APPDIR").and_then(|value| absolute_path(Path::new(&value))) else {
-        return Vec::new();
+        return vec![];
     };
     if appdir.parent().is_none() {
-        return Vec::new();
+        return vec![];
     }
     let bundled = |path: &Path| absolute_path(path).is_some_and(|path| path.starts_with(&appdir));
-    let mut overrides = Vec::new();
+    let mut overrides = vec![];
     for key in [
         "PATH",
         "LD_LIBRARY_PATH",
@@ -98,9 +98,7 @@ pub(crate) fn start(program: &str, args: &[impl AsRef<OsStr>]) -> Command {
 pub(crate) fn host_path() -> OsString {
     host_env_overrides()
         .into_iter()
-        .find(|(key, _)| *key == "PATH")
-        .map(|(_, value)| value.unwrap_or_default())
-        .unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default())
+        .find(|(key, _)| *key == "PATH").map_or_else(|| std::env::var_os("PATH").unwrap_or_default(), |(_, value)| value.unwrap_or_default())
 }
 
 /// Helpers [`run_env`] has started and not yet reaped. They never make a folder busy: a scan's `git status` must not
@@ -108,7 +106,7 @@ pub(crate) fn host_path() -> OsString {
 static HELPERS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
 fn helpers() -> MutexGuard<'static, BTreeSet<u32>> {
-    HELPERS.lock().unwrap_or_else(|e| e.into_inner())
+    HELPERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether `pid` is a helper [`run_env`] is still running.
@@ -214,7 +212,7 @@ fn outcome(program: &str, status: ExitStatus, output: File, errors: File) -> Res
     use std::io::{Read, Seek, SeekFrom};
     let mut file = if status.success() { output } else { errors };
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     file.take(16_000_000).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     if status.success() {
         Ok(bytes)

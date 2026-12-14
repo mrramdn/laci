@@ -116,7 +116,7 @@ fn filter_overrides(listing: &str, scoped: bool) -> Result<Vec<String>> {
             foreign.insert(key);
         }
     }
-    let mut out = Vec::new();
+    let mut out = vec![];
     let mut names = BTreeSet::new();
     for key in foreign {
         let name = filter_name(key).unwrap_or_default();
@@ -124,7 +124,7 @@ fn filter_overrides(listing: &str, scoped: bool) -> Result<Vec<String>> {
         if name.contains('=') {
             return Err("This folder's Git settings can't be read safely".into());
         }
-        out.push(format!("{key}={}", own.get(key).copied().unwrap_or("")));
+        out.push(format!("{key}={}", own.get(key).copied().unwrap_or_default()));
         names.insert(name);
     }
     for name in names {
@@ -188,7 +188,7 @@ impl Repo {
                 continue;
             }
             let changed =
-                Repo::at(&sub).read(&["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=dirty"]);
+                Self::at(&sub).read(&["status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=dirty"]);
             if !changed.is_empty() {
                 lines.push(format!(" M {path}"));
             }

@@ -187,8 +187,8 @@ fn a_scan_reads_repositories_and_reports() {
     let settings = json!({"roots":["~/project"],"reportsDir":reports,"presets":[],"custom":[],"apps":{}});
     laci_core::config::save(&env, &settings).unwrap();
     let snapshot = Service::new(env.clone()).snapshot().unwrap();
-    let offered: Vec<&str> =
-        snapshot["proposals"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_str()).collect();
+    let offered =
+        snapshot["proposals"].as_array().into_iter().flatten().filter_map(|p| p["id"].as_str()).collect::<Vec<_>>();
     for repo in [&indexed, &packed] {
         let node = &snapshot["nodes"][repo.to_str().unwrap()];
         assert_eq!(node["kind"], "project", "{node}");
@@ -289,8 +289,8 @@ fn folder_suggestions_look_in_every_folder() {
         fs::create_dir_all(env.home.join(name).join("demo/.git")).unwrap();
     }
     let found = Service::new(env.clone()).request("setup/discover", &json!({})).unwrap();
-    let suggested: Vec<PathBuf> =
-        found["candidates"].as_array().unwrap().iter().map(|c| PathBuf::from(c["path"].as_str().unwrap())).collect();
+    let suggested =
+        found["candidates"].as_array().unwrap().iter().map(|c| PathBuf::from(c["path"].as_str().unwrap())).collect::<Vec<_>>();
     for name in names {
         let shown = suggested.iter().any(|path| path.file_name().is_some_and(|n| n == name));
         assert!(shown, "{name}: {suggested:?}");

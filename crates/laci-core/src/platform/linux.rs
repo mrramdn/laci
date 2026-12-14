@@ -25,7 +25,7 @@ pub fn host_name() -> Option<String> {
 /// mounted or a sandbox puts an empty folder there: that is no list of what runs, and nothing may pass as unused.
 fn listed(proc: &Path) -> Option<Vec<fs::DirEntry>> {
     let mut entries = fs::read_dir(proc).ok()?.collect::<io::Result<Vec<_>>>().ok()?;
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     let me = std::process::id().to_string();
     entries.iter().any(|e| e.file_name() == me.as_str()).then_some(entries)
 }
@@ -107,7 +107,7 @@ fn idle_at(proc: &Path, sources: &[PathBuf]) -> Result<()> {
 }
 
 pub fn trash(path: &Path) -> Result<()> {
-    crate::process::run("gio", &["trash", "--", &path.to_string_lossy()], None, Duration::from_secs(120)).map(|_| ())
+    crate::process::run("gio", &["trash", "--", &path.to_string_lossy()], None, Duration::from_mins(2)).map(|_| ())
 }
 
 pub fn open(target: &str, cwd: &Path) -> Result<()> {
@@ -140,8 +140,7 @@ pub fn terminal_args(
         "konsole" => vec!["--workdir".into(), cwd, "-e".into()],
         "alacritty" => vec!["--working-directory".into(), cwd, "-e".into()],
         "wezterm" => vec!["start".into(), "--cwd".into(), cwd, "--".into()],
-        "gnome-terminal" => vec![format!("--working-directory={cwd}"), "--".into()],
-        "foot" => vec![format!("--working-directory={cwd}"), "--".into()],
+        "gnome-terminal" | "foot" => vec![format!("--working-directory={cwd}"), "--".into()],
         "ghostty" => vec![format!("--working-directory={cwd}"), "-e".into()],
         "xterm" => vec!["-e".into()],
         "xfce4-terminal" => {
@@ -172,7 +171,7 @@ pub fn terminal_script_args(app: &str, cwd: &Path, cmd: Option<&str>, confirm: b
         "konsole" => vec!["--workdir".into(), d],
         "alacritty" => vec!["--working-directory".into(), d],
         "wezterm" => vec!["start".into(), "--cwd".into(), d],
-        _ => Vec::new(),
+        _ => vec![],
     };
     if let Some(cmd) = cmd {
         args.push(if app == "wezterm" || app == "gnome-terminal" { "--" } else { "-e" }.into());

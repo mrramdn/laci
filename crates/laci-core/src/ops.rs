@@ -28,7 +28,7 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 static IN_PROCESS: Mutex<()> = Mutex::new(());
 /// The data folders of the backups and moves of the copy of AI chats that run in this process ([`LongRun`]), each
 /// with whether it is a move.
-static LONG_RUNS: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
+static LONG_RUNS: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(vec![]);
 thread_local! {
     /// This thread runs a backup or a move of the copy of AI chats, so it may wait for the change lock.
     static IN_LONG_RUN: Cell<bool> = const { Cell::new(false) };
@@ -45,7 +45,7 @@ pub struct LongRun(PathBuf, bool);
 impl LongRun {
     /// `moving`: it is a move of the copy, not a backup.
     pub fn start(env: &Env, moving: bool) -> Self {
-        LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner()).push((env.data_dir.clone(), moving));
+        LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((env.data_dir.clone(), moving));
         IN_LONG_RUN.with(|long| long.set(true));
         Self(env.data_dir.clone(), moving)
     }
@@ -53,7 +53,7 @@ impl LongRun {
 impl Drop for LongRun {
     fn drop(&mut self) {
         IN_LONG_RUN.with(|long| long.set(false));
-        let mut runs = LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(at) = runs.iter().position(|(dir, moving)| *dir == self.0 && *moving == self.1) {
             runs.remove(at);
         }
@@ -65,7 +65,7 @@ fn long_run_elsewhere(env: &Env) -> Option<&'static str> {
     if IN_LONG_RUN.with(Cell::get) {
         return None;
     }
-    let runs = LONG_RUNS.lock().unwrap_or_else(|e| e.into_inner());
+    let runs = LONG_RUNS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut here = runs.iter().filter(|(dir, _)| *dir == env.data_dir).map(|(_, moving)| *moving);
     let first = here.next()?;
     Some(if first || here.any(|moving| moving) { MOVING } else { COPYING })
@@ -383,8 +383,8 @@ pub(crate) fn still_busy(paths: &[PathBuf]) -> Result<Vec<Value>> {
     let mut seen = busy_in(paths)?;
     while !seen.is_empty() {
         thread::sleep(Duration::from_millis(100));
-        let lasting: Vec<Value> =
-            busy_in(paths)?.into_iter().filter(|b| seen.iter().any(|s| s["pid"] == b["pid"])).collect();
+        let lasting =
+            busy_in(paths)?.into_iter().filter(|b| seen.iter().any(|s| s["pid"] == b["pid"])).collect::<Vec<_>>();
         let git = |b: &Value| b["name"].as_str().is_some_and(|name| name.starts_with("git"));
         if lasting.is_empty() || !lasting.iter().all(git) || started.elapsed() >= GIT_WAIT {
             return Ok(lasting);
@@ -501,16 +501,13 @@ impl<'a> Tx<'a> {
         }
         self.mkdirs(dest.parent().ok_or("Missing parent")?)?;
         self.journal["entries"].as_array_mut().unwrap().push(entry);
-        match &token {
-            Some(token) => {
-                // The entry names what a stop on the way leaves, so it is on the disk before anything moves.
-                self.save_durably()?;
-                rename_copy(src, dest, token)
-            }
-            None => {
-                self.save()?;
-                rename(src, dest)
-            }
+        if let Some(token) = &token {
+            // The entry names what a stop on the way leaves, so it is on the disk before anything moves.
+            self.save_durably()?;
+            rename_copy(src, dest, token)
+        } else {
+            self.save()?;
+            rename(src, dest)
         }
     }
     /// Removes the link `link`, left where a folder was before it went into the archive by hand, as long as it still
@@ -611,9 +608,7 @@ impl<'a> Tx<'a> {
                 return c[0].to_owned();
             };
             let replacement = pairs.iter().find_map(|(from, to)| rewrite_prefix(&old, from, to));
-            replacement
-                .map(|new| format!("{}{}", &c[1], serde_json::to_string(&new).unwrap()))
-                .unwrap_or_else(|| c[0].into())
+            replacement.map_or_else(|| c[0].into(), |new| format!("{}{}", &c[1], serde_json::to_string(&new).unwrap()))
         });
         if output == source {
             return Ok(());
@@ -699,7 +694,7 @@ impl<'a> Tx<'a> {
         let roots: Vec<_> = if let Some(roots) = cfg["roots"].as_array() {
             roots.iter().filter_map(Value::as_str).map(|raw| paths::expand(raw, &self.env.home)).collect()
         } else {
-            Vec::new()
+            vec![]
         };
         let archived = cfg["archiveDir"]
             .as_str()
@@ -724,7 +719,7 @@ impl<'a> Tx<'a> {
             return Ok(());
         };
         // Each chosen folder that moved, and those it moved to that were chosen already, which Undo leaves chosen.
-        let relocated: Vec<Value> = moved.relocated.iter().map(|(from, to)| json!([from, to])).collect();
+        let relocated = moved.relocated.iter().map(|(from, to)| json!([from, to])).collect::<Vec<_>>();
         self.log(json!({"kind":"chosen","pairs":relocated,"kept":moved.kept}))?;
         cfg["backupOnly"] = moved.only;
         crate::config::save(self.env, &cfg)
@@ -748,7 +743,7 @@ impl<'a> Tx<'a> {
     fn clear(&mut self, path: &Path) -> Result<()> {
         sidecar::plain_path(path)?;
         let Ok(meta) = fs::symlink_metadata(path) else { return Ok(()) };
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if !meta.is_dir() || !files::HEAVY.contains(&name) {
             return Err(format!("{} is not build output", paths::tilde(path, &self.env.home)));
         }
@@ -778,7 +773,7 @@ fn transact_unlocked(
     work: impl FnOnce(&mut Tx<'_>) -> Result<()>,
 ) -> Result<Value> {
     let mut tx = Tx::new(env, title, say)?;
-    match work(&mut tx).and_then(|_| {
+    match work(&mut tx).and_then(|()| {
         tx.journal["state"] = json!("applied");
         tx.save()
     }) {
@@ -823,8 +818,8 @@ fn validate_entries(env: &Env, entries: &[Value]) -> Result<()> {
         let required: &[&str] = match e["kind"].as_str() {
             Some("move") => &["from", "to"],
             Some("rewrite") => &["path", "backup"],
-            Some("file") if e["existed"].as_bool() == Some(true) => &["path", "backup"],
-            Some("file") if e["existed"].as_bool() == Some(false) => &["path"],
+            Some("file") if matches!(e["existed"].as_bool(), Some(true)) => &["path", "backup"],
+            Some("file") if matches!(e["existed"].as_bool(), Some(false)) => &["path"],
             Some("mkdir" | "rmdir" | "trash" | "cleared") => &["path"],
             Some("unlink") => &["path", "target"],
             Some("chosen") if e["pairs"].is_array() => &[],
@@ -902,7 +897,7 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
         }
     }
     for e in entries.iter().rev() {
-        match e["kind"].as_str().unwrap_or("") {
+        match e["kind"].as_str().unwrap_or_default() {
             "move" => {
                 let from = journal_path(env, e, "from")?;
                 let to = journal_path(env, e, "to")?;
@@ -926,7 +921,7 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
             }
             "file" => {
                 let dest = journal_path(env, e, "path")?;
-                if e["existed"].as_bool() == Some(true) {
+                if matches!(e["existed"].as_bool(), Some(true)) {
                     restore(&journal_path(env, e, "backup")?, &dest)?;
                 } else if exists(&dest) {
                     if !dest.is_file() {
@@ -944,12 +939,12 @@ fn undo_entries(env: &Env, entries: &[Value], asked: bool) -> Result<Vec<String>
             }
             "chosen" => {
                 // The projects chosen for the copy that moved go back with their folders.
-                let relocated: Vec<(PathBuf, PathBuf)> = pairs(&e["pairs"])?
+                let relocated = pairs(&e["pairs"])?
                     .into_iter()
                     .map(|(from, to)| (PathBuf::from(from), PathBuf::from(to)))
-                    .collect();
-                let kept: Vec<PathBuf> =
-                    e["kept"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect();
+                    .collect::<Vec<_>>();
+                let kept =
+                    e["kept"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from).collect::<Vec<_>>();
                 let mut cfg = crate::config::load(env);
                 if let Some(only) = crate::copy_choice::moved_back(env, &cfg, &relocated, &kept) {
                     cfg["backupOnly"] = only;
@@ -1125,7 +1120,7 @@ fn undo_copy_move(env: &Env, id: &str, file: PathBuf, settled: &mut Option<Value
     if !same_path(&configured_copy(env)?, &to) {
         return Err("The copy of AI chats moved again after this. Undo that move first.".into());
     }
-    let going: Vec<PathBuf> = movable(&to).into_iter().map(|name| to.join(name)).collect();
+    let going = movable(&to).into_iter().map(|name| to.join(name)).collect::<Vec<_>>();
     for there in &going {
         let back = from.join(there.file_name().unwrap_or_default());
         if exists(&back) {
@@ -1135,7 +1130,7 @@ fn undo_copy_move(env: &Env, id: &str, file: PathBuf, settled: &mut Option<Value
     guard(&going)?;
     crate::backup::begin_moving(env, id, true)?;
     let mut tx = Tx::resume(env, journal, file);
-    let mut moved = Vec::new();
+    let mut moved = vec![];
     let undone = point_copy(env, &from)
         .and_then(|()| crate::backup::mark(&from))
         .and_then(|()| shift(&mut tx, &to, &from, &roots, &mut moved));
@@ -1176,7 +1171,7 @@ pub(crate) fn moves_since(env: &Env, at: &str) -> Vec<(PathBuf, PathBuf)> {
     let mut later: Vec<Value> =
         journals(env, 200).into_iter().filter(|j| j["state"] == "applied" && j["at"].as_str() > Some(at)).collect();
     later.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
-    let mut out = Vec::new();
+    let mut out = vec![];
     for e in later.iter().flat_map(|j| j["entries"].as_array().into_iter().flatten()) {
         match e["kind"].as_str() {
             // Moves of the copy itself are no project's.
@@ -1200,9 +1195,9 @@ fn jsonl(dir: &Path) -> Vec<PathBuf> {
     walkdir::WalkDir::new(dir)
         .follow_links(false)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|s| s == "jsonl"))
-        .map(|e| e.into_path())
+        .map(walkdir::DirEntry::into_path)
         .collect()
 }
 fn roots(mut paths: Vec<String>) -> Vec<String> {
@@ -1264,9 +1259,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
     }
     let name = node["name"].as_str().unwrap_or("project");
     let title = opts["title"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("Move {name} → {}", paths::tilde(&dest, &env.home)));
+        .as_str().map_or_else(|| format!("Move {name} → {}", paths::tilde(&dest, &env.home)), str::to_owned);
     let say = if opts["say"].is_object() { opts["say"].clone() } else { json!({"form":"moved","name":name}) };
     transact(env, &title, say, |tx| {
         guard(std::slice::from_ref(&src))?;
@@ -1277,7 +1270,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             crate::scan::check_archive_destination(env, &dest)?;
         }
         // Which history belongs to the folder is asked while it is still there.
-        let claude: Vec<(&Value, &Path, PathBuf)> = snap["claude"]
+        let claude = snap["claude"]
             .as_object()
             .into_iter()
             .flatten()
@@ -1285,9 +1278,9 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
                 let old = Path::new(c["path"].as_str()?);
                 Some((c, old, relocate(&src, &dest, old)?))
             })
-            .collect();
+            .collect::<Vec<_>>();
         // So is whether a tool's log file is kept inside the folder.
-        let items: Vec<(&Value, String, Option<PathBuf>)> = snap["items"]
+        let items = snap["items"]
             .as_object()
             .into_iter()
             .flatten()
@@ -1298,7 +1291,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
                 let inside = item["file"].as_str().and_then(|file| below(&src, &paths::expand(file.trim(), &env.home)));
                 Some((item, newcwd, inside))
             })
-            .collect();
+            .collect::<Vec<_>>();
         if join {
             // Asked again under the lock: something may have come into that folder since the plan.
             crate::scan::joining(env, &src, &dest)?;
@@ -1381,7 +1374,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             tx.clear_archived(&dest)?;
             // A group puts back the archived folders and projects in it too, so none of them stays archived.
             if node["kind"] == "folder" {
-                let from = Path::new(node["path"].as_str().unwrap_or(""));
+                let from = Path::new(node["path"].as_str().unwrap_or_default());
                 for inner in crate::scan::archived_inside(snap, node) {
                     let Some(dir) = inner["path"].as_str().and_then(|p| relocate(from, &dest, Path::new(p))) else {
                         continue;
@@ -1395,7 +1388,7 @@ pub fn move_project(env: &Env, snap: &Value, id: &str, dest: &str, opts: &Value)
             // A place outside the scan locations is added to them, so the project stays in view.
             tx.remember_archive(&dest)?;
         }
-        if opts["trashHeavy"].as_bool() == Some(true) {
+        if matches!(opts["trashHeavy"].as_bool(), Some(true)) {
             for part in node["size"]["parts"].as_array().into_iter().flatten() {
                 let raw = part["path"].as_str().ok_or("Invalid heavy folder")?;
                 if !stays_below(Path::new(raw)) {
@@ -1500,7 +1493,7 @@ fn apply_action_checked(
             }
         }
         let a = &checked;
-        match a["type"].as_str().unwrap_or("") {
+        match a["type"].as_str().unwrap_or_default() {
             "reconnect-claude" => {
                 let from = value_path(env, &a["dir"])?;
                 let target = value_path(env, &a["target"])?;
@@ -1598,7 +1591,7 @@ pub fn backup_history(env: &Env, snap: &Value) -> Result<Value> {
             for item in walkdir::WalkDir::new(&src)
                 .follow_links(false)
                 .into_iter()
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.file_type().is_file())
             {
                 if !item.path().extension().is_some_and(|e| crate::backup::KINDS.iter().any(|ext| e == *ext)) {
@@ -1695,7 +1688,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
         return Err("Choose at least one session".into());
     }
     let kept = crate::agents::kept(env);
-    let mut plan = Vec::new();
+    let mut plan = vec![];
     for file in files {
         let session = snap["sessions"]
             .as_array()
@@ -1704,7 +1697,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
             .find(|s| s["file"].as_str() == Some(file.as_str()) && s["backup"] != true)
             .ok_or("A session is no longer in the list. Refresh history and try again.")?;
         let title = session["title"].as_str().unwrap_or("This session");
-        let provider = session["provider"].as_str().unwrap_or("");
+        let provider = session["provider"].as_str().unwrap_or_default();
         if !matches!(provider, "claude" | "codex")
             || session["cleanupCapability"] == "unsupported"
             || session["sourceKind"] == "subagent"
@@ -1751,7 +1744,7 @@ pub fn delete_sessions(env: &Env, snap: &Value, files: &[String]) -> Result<Valu
         // Asked under the lock, so a move of the copy can't come in between. A copy whose drive isn't connected
         // keeps its copies of them, and one never made has none. Part of it can still be where a move that stopped
         // left it.
-        let copies: Vec<PathBuf> = crate::backup::dirs(env).into_iter().filter(|dir| dir.is_dir()).collect();
+        let copies = crate::backup::dirs(env).into_iter().filter(|dir| dir.is_dir()).collect::<Vec<_>>();
         let roots =
             Value::Array(copies.iter().map(|dir| crate::backup::journal_root(dir)).collect::<Result<Vec<_>>>()?);
         for (connector, claude, store, relative, _) in &plan {
@@ -1886,7 +1879,7 @@ fn move_copy_into(env: &Env, from: &Path, to: &Path, shown: &str, own: bool) -> 
     tx.journal["copyMove"] = json!({"from":from,"to":to,"roots":roots});
     tx.save_durably()?;
     crate::backup::begin_moving(env, tx.journal["id"].as_str().unwrap_or_default(), false)?;
-    let mut moved = Vec::new();
+    let mut moved = vec![];
     if let Err(error) = point_copy(env, to).and_then(|()| shift(&mut tx, from, to, &roots, &mut moved)) {
         let back = point_copy(env, from).and_then(|()| shift_back(&mut tx, from, to, &roots, &moved));
         tx.journal["state"] = json!(if back.is_ok() { "undone" } else { "failed" });
@@ -2027,7 +2020,7 @@ fn settle_copy_unlocked(env: &Env) -> Result<Option<Value>> {
     }
     let (src, dest) = if forward { (&from, &to) } else { (&to, &from) };
     crate::backup::mark(dest)?;
-    shift(&mut tx, src, dest, &roots, &mut Vec::new())?;
+    shift(&mut tx, src, dest, &roots, &mut vec![])?;
     tx.journal["state"] = json!(if forward { "applied" } else { "undone" });
     if let Some(fields) = tx.journal.as_object_mut() {
         fields.remove("error");
@@ -2327,8 +2320,8 @@ mod tests {
         }
         let error = move_across(&env, &src, &dest).unwrap_err();
         let parent = env.home.join("project");
-        let left: Vec<PathBuf> =
-            names(&parent).iter().filter(|n| n.starts_with(".laci-move-")).map(|n| parent.join(n)).collect();
+        let left =
+            names(&parent).iter().filter(|n| n.starts_with(".laci-move-")).map(|n| parent.join(n)).collect::<Vec<_>>();
         // So the temporary folder can go.
         for dir in left.iter().map(|aside| aside.join("locked")).chain([locked.clone(), dest.join("locked")]) {
             if dir.exists() {
@@ -2618,7 +2611,7 @@ mod tests {
         crate::backup::begin_moving(&env, &id, true).unwrap();
         point_copy(&env, &from).unwrap();
         let mut tx = Tx::resume(&env, journal.clone(), file.clone());
-        shift(&mut tx, &to, &from, &roots, &mut Vec::new()).unwrap();
+        shift(&mut tx, &to, &from, &roots, &mut vec![]).unwrap();
         drop(tx);
         assert_eq!(settle_copy(&env).unwrap(), None, "an Undo is in the Log already");
         assert_eq!(read_journal(&file).unwrap()["state"], "undone");

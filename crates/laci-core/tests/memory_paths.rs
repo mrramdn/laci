@@ -59,7 +59,7 @@ fn memory_names_the_new_place_after_a_move_and_undo_puts_the_bytes_back() {
     );
     let sibling_ops = snap["nodes"][sibling.to_str().unwrap()]["archivePlan"]["ops"].as_array().unwrap().clone();
     assert!(
-        sibling_ops.iter().all(|op| !op["label"].as_str().unwrap_or("").starts_with("Update the old path")),
+        sibling_ops.iter().all(|op| !op["label"].as_str().unwrap_or_default().starts_with("Update the old path")),
         "the near-miss name isn't the sibling's own path: {sibling_ops:?}"
     );
 

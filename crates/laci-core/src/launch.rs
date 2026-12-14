@@ -166,7 +166,7 @@ fn resolve_with_capabilities(
             return Err("That effort is not supported for the selected model; use Default".into());
         }
     }
-    let mut args = Vec::new();
+    let mut args = vec![];
     if let Some(id) = &r.session_id {
         args.extend(providers::fill(&provider.resume, "id", id));
     } else if r.continue_last {
@@ -259,7 +259,7 @@ fn discover(env: &Env, provider: &str, refresh: bool) -> Result<Value> {
     if !refresh
         && let Ok(cache) = CAPABILITIES.lock()
         && let Some((at, value)) = cache.get(&key)
-        && at.elapsed() < Duration::from_secs(300)
+        && at.elapsed() < Duration::from_mins(5)
     {
         return Ok(value.clone());
     }
@@ -364,12 +364,12 @@ fn codex_models(env: &Env) -> Result<Value> {
         let deadline = Instant::now() + Duration::from_secs(12);
         let mut buffer = String::new();
         let mut bytes = 0;
-        let mut models = Vec::new();
+        let mut models = vec![];
         let mut page_id = 2u64;
         while Instant::now() < deadline && bytes < 2 * 1024 * 1024 {
             let n = reader
                 .by_ref()
-                .take((2 * 1024 * 1024 - bytes) as u64)
+                .take((2 * 1024 * 1024 - bytes) as _)
                 .read_line(&mut buffer)
                 .map_err(|e| e.to_string())?;
             bytes += n;

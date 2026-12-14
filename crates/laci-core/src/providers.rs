@@ -19,7 +19,7 @@ pub enum Discovery {
 }
 
 /// Where an agent keeps its MCP servers and how one is added.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mcp {
     /// The agent's own file, with `~` for home. Read to tell whether Laci is registered.
     pub file: String,
@@ -32,7 +32,7 @@ pub struct Mcp {
 }
 
 /// A setting that makes the agent delete its own history after some days.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retention {
     pub file: String,
     pub key: String,
@@ -258,9 +258,9 @@ static COMMAND: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[\w.+-]{1,40}$").expect("command pattern"));
 static MARK: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\{[A-Za-z]+\}").expect("mark pattern"));
 static MODEL: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$").expect("model pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.:/@-]{0,199}$").expect("model pattern"));
 static EFFORT: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^[a-z0-9][a-z0-9_-]{0,29}$").expect("effort pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^[a-z\d][a-z\d_-]{0,29}$").expect("effort pattern"));
 static KEY: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[A-Za-z_][\w-]{0,40}(\.[A-Za-z_][\w-]{0,40}){0,3}$").expect("key pattern"));
 
@@ -305,7 +305,7 @@ pub fn validate_agent(env: &Env, raw: &Value) -> Result<Value> {
     if !raw.is_object() {
         return Err("Describe how the tool is started".into());
     }
-    let command = raw["command"].as_str().unwrap_or("").trim();
+    let command = raw["command"].as_str().unwrap_or_default().trim();
     if !COMMAND.is_match(command) {
         return Err("Command: use the program's name, such as aider".into());
     }
@@ -322,15 +322,15 @@ pub fn validate_agent(env: &Env, raw: &Value) -> Result<Value> {
             out[key] = json!(parts);
         }
     }
-    let mut models = Vec::new();
-    let listed: Vec<Value> = match &raw["models"] {
+    let mut models = vec![];
+    let listed = match &raw["models"] {
         Value::String(line) => line.split([',', ' ', '\n']).filter(|s| !s.is_empty()).map(|s| json!(s)).collect(),
         Value::Array(list) => list.clone(),
         Value::Null => vec![],
         _ => return Err("Models: list their names".into()),
     };
     for entry in listed {
-        let id = entry.as_str().or_else(|| entry["id"].as_str()).unwrap_or("");
+        let id = entry.as_str().or_else(|| entry["id"].as_str()).unwrap_or_default();
         if !MODEL.is_match(id) {
             return Err(format!("Models: {id:?} is not a model name"));
         }

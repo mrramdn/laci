@@ -121,8 +121,8 @@ pub fn status(env: &Env, provider: &Provider) -> Value {
         "installed":located(&provider.command).is_some(),"command":provider.command,
     });
     if let Some(entry) = &found {
-        let args: Vec<String> =
-            entry["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect();
+        let args =
+            entry["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(str::to_owned)).collect::<Vec<_>>();
         status["current"] = json!(typed(entry["command"].as_str().unwrap_or("?"), &args));
     }
     // What sets Laci up by hand is left out while its program won't stay ([`Env::fleeting`]): `apply` refuses it too.
@@ -253,7 +253,7 @@ pub fn apply(env: &Env, provider: &Provider, remove: bool) -> Result<Value> {
 /// One status per connected agent that keeps MCP servers.
 pub fn statuses(env: &Env) -> Value {
     let known = providers::all(env);
-    let mut out: Vec<Value> = Vec::new();
+    let mut out: Vec<Value> = vec![];
     for connector in crate::agents::connectors(env, &crate::config::load(env)) {
         let Some(provider) = known.iter().find(|p| connector["provider"] == p.id.as_str()) else { continue };
         if provider.mcp.is_some() && !out.iter().any(|status| status["provider"] == provider.id.as_str()) {
@@ -274,7 +274,7 @@ pub fn change(env: &Env, id: &str, remove: bool, by: &str) -> Result<Value> {
         let how = if status["how"] == "command" {
             format!("Ran {}", status[if remove { "remove" } else { "add" }].as_str().unwrap_or(&provider.command))
         } else {
-            format!("Edited {}", status["file"].as_str().unwrap_or(""))
+            format!("Edited {}", status["file"].as_str().unwrap_or_default())
         };
         let kept = result["backup"]
             .as_str()
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     #[ignore = "starts the installed agent CLIs"]
     fn real_agents_take_and_drop_the_server_in_a_throwaway_home() {
-        let mut checked = Vec::new();
+        let mut checked = vec![];
         for provider in providers::builtins() {
             if located(&provider.command).is_none() {
                 continue;

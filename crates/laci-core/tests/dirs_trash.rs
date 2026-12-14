@@ -12,7 +12,7 @@ const SEEN: &str = "laci-env: ";
 /// In a run [`from_process`] started, prints what `Env::from_process` makes of the environment it was given, and
 /// says so: the test has nothing more to do there.
 fn child() -> bool {
-    if support::role().as_deref() != Some("env") {
+    if !matches!(support::role().as_deref(), Some("env")) {
         return false;
     }
     let seen = match Env::from_process() {

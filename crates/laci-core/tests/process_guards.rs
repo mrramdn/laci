@@ -47,7 +47,7 @@ fn start(test: &str, role: &str, dir: &Path) -> Running {
 
 /// The part of a started test binary that works in its folder until it is stopped.
 fn stay() {
-    thread::sleep(Duration::from_secs(60));
+    thread::sleep(Duration::from_mins(1));
 }
 
 /// Waits until `platform::processes_in` lists `child` inside `dir`.

@@ -37,7 +37,7 @@ impl Progress {
         c.bytes.store(0, Ordering::Relaxed);
         c.total.store(total, Ordering::Relaxed);
         c.total_bytes.store(total_bytes, Ordering::Relaxed);
-        c.step.store(step as u8, Ordering::Release);
+        c.step.store(step as _, Ordering::Release);
     }
     /// One more of `total` is done, `bytes` of it read.
     pub fn advance(&self, bytes: u64) {

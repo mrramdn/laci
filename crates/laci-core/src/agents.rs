@@ -4,6 +4,8 @@ use std::{
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
+#[cfg(test)]
+use std::fmt::Write;
 
 use regex::Regex;
 use serde_json::{Value, json};
@@ -53,7 +55,7 @@ fn same_store(a: &Value, b: &Value) -> bool {
 }
 pub fn connectors(env: &Env, cfg: &Value) -> Vec<Value> {
     let builtins = catalog(env);
-    let mut out = Vec::new();
+    let mut out = vec![];
     // Explicit custom configuration wins when a newly offered builtin uses the same store.
     for custom in cfg["custom"].as_array().into_iter().flatten() {
         let Ok(mut c) = crate::config::validate_connector(env, custom) else { continue };
@@ -124,7 +126,7 @@ pub fn where_for(env: &Env, link: &Value) -> String {
     } else if link["kind"] == "none" {
         String::new()
     } else {
-        format!("<project>/{}", link["path"].as_str().unwrap_or(""))
+        format!("<project>/{}", link["path"].as_str().unwrap_or_default())
     }
 }
 
@@ -247,19 +249,19 @@ impl Cache {
                 }
                 let previous = self.values.get(&key).map(|previous| previous["facts"].clone());
                 // A log that only grew is read from where the last read stopped, and one pass reads at most PASS_BYTES.
-                let done = previous.as_ref().and_then(|p| p["_read"]["offset"].as_u64()).unwrap_or(0);
+                let done = previous.as_ref().and_then(|p| p["_read"]["offset"].as_u64()).unwrap_or_default();
                 let work = stamp.size.saturating_sub(done.min(stamp.size)).min(PASS_BYTES);
                 Some((key, stamp, job, previous, work))
             })
             .collect();
-        progress.start(crate::progress::Step::History, stale.len() as u64, stale.iter().map(|s| s.4).sum());
+        progress.start(crate::progress::Step::History, stale.len() as _, stale.iter().map(|s| s.4).sum());
         let _done = progress.until_done();
         let read = |(key, stamp, job, previous, work): (String, Stamp, Job, Option<Value>, u64)| {
             let facts = job.reader.read(&job.path, previous.as_ref());
             progress.advance(work);
             (key, stamp, facts)
         };
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
+        let threads = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(1, 4);
         let read: Vec<_> = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
             Ok(pool) => {
                 use rayon::prelude::*;
@@ -294,7 +296,7 @@ struct Stamp {
 impl Stamp {
     fn of(path: &Path) -> Self {
         let meta = fs::metadata(path).ok();
-        let size = meta.as_ref().map_or(0, |m| m.len());
+        let size = meta.as_ref().map_or(0, std::fs::Metadata::len);
         let modified = meta
             .as_ref()
             .and_then(|m| m.modified().ok())
@@ -420,7 +422,7 @@ pub(crate) fn first_location(path: &Path, field: &str) -> Option<PathBuf> {
 /// Every folder the log `path` names in `field`, each once, read as [`first_location`] reads, and whether that was
 /// the whole log: a log that holds the chats of several folders, as Antigravity's one history does.
 pub(crate) fn locations(path: &Path, field: &str) -> (Vec<PathBuf>, bool) {
-    let mut found: Vec<PathBuf> = Vec::new();
+    let mut found: Vec<PathBuf> = vec![];
     let whole = named_folders(path, field, |folder| {
         if !found.contains(&folder) {
             found.push(folder);
@@ -444,7 +446,7 @@ fn records_from(path: &Path, tail: bool, mut read: impl FnMut(Value)) -> bool {
     if file.seek(SeekFrom::Start(skip)).is_err() {
         return false;
     }
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     if (&mut file).take(METADATA_BYTES).read_to_end(&mut bytes).is_err() {
         return false;
     }
@@ -547,7 +549,7 @@ const READER: u64 = 3;
 fn probe(file: &mut fs::File, offset: u64) -> Option<String> {
     let start = offset.saturating_sub(256);
     file.seek(SeekFrom::Start(start)).ok()?;
-    let mut bytes = Vec::new();
+    let mut bytes = vec![];
     (&mut *file).take(offset - start).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 == offset - start).then(|| format!("{:x}", Sha256::digest(&bytes)))
 }
@@ -569,7 +571,7 @@ struct Pass {
 }
 impl Pass {
     /// A pass from the start of a log.
-    fn fresh() -> Self {
+    const fn fresh() -> Self {
         Self {
             offset: 0,
             head: true,
@@ -584,10 +586,10 @@ impl Pass {
     /// The pass that `state`, a `_read` of an earlier pass, stopped at.
     fn resumed(state: &Value) -> Self {
         Self {
-            offset: state["offset"].as_u64().unwrap_or(0),
+            offset: state["offset"].as_u64().unwrap_or_default(),
             head: state["head"] == true,
-            head_bytes: state["headBytes"].as_u64().unwrap_or(0),
-            head_records: state["headRecords"].as_u64().unwrap_or(0) as usize,
+            head_bytes: state["headBytes"].as_u64().unwrap_or_default(),
+            head_records: state["headRecords"].as_u64().unwrap_or_default() as _,
             parsed: state["parsed"] == true,
             valid: state["valid"] == true,
             pending: false,
@@ -603,7 +605,7 @@ impl Pass {
     /// still being written, or this pass has read [`PASS_BYTES`]. True when the log ended.
     fn lines(&mut self, mut reader: impl std::io::BufRead, provider: &str, facts: &mut Value) -> bool {
         let start = self.offset;
-        let mut line = Vec::new();
+        let mut line = vec![];
         while self.offset - start < PASS_BYTES {
             line.clear();
             match reader.read_until(b'\n', &mut line) {
@@ -611,7 +613,7 @@ impl Pass {
                 Err(_) => return false,
                 Ok(_) => {}
             }
-            let finished = line.last() == Some(&b'\n');
+            let finished = matches!(line.last(), Some(&b'\n'));
             let value = serde_json::from_slice::<Value>(&line).ok().filter(Value::is_object);
             // A half-written last line is read again once its writer finishes it.
             if !finished && value.is_none() {
@@ -678,7 +680,7 @@ fn session_facts_from(path: &Path, provider: &str, previous: Option<&Value>) -> 
             && read["offset"].as_u64().is_some_and(|offset| offset <= len)
             && read["probe"]
                 .as_str()
-                .is_some_and(|hash| Some(hash.to_owned()) == probe(&mut file, read["offset"].as_u64().unwrap_or(0)))
+                .is_some_and(|hash| Some(hash.to_owned()) == probe(&mut file, read["offset"].as_u64().unwrap_or_default()))
     });
     let mut facts = resumed.cloned().unwrap_or_else(fresh_facts);
     let state = facts["_read"].take();
@@ -746,7 +748,7 @@ fn read_record(
         if let (Some(before), Some(now)) = (facts["endedAt"].as_str().and_then(parse), parse(at)) {
             let gap = (now - before).num_seconds();
             if (0..=ACTIVE_GAP).contains(&gap) {
-                facts["activeSeconds"] = json!(facts["activeSeconds"].as_i64().unwrap_or(0) + gap);
+                facts["activeSeconds"] = json!(facts["activeSeconds"].as_i64().unwrap_or_default() + gap);
             }
         }
         facts["endedAt"] = json!(at);
@@ -768,9 +770,9 @@ fn read_record(
             // Session and turn metadata are authoritative; tool arguments are never searched.
             facts["cwd"] = json!(cwd);
             if head {
-                let n = facts["cwds"][&cwd].as_u64().unwrap_or(0) + 1;
+                let n = facts["cwds"][&cwd].as_u64().unwrap_or_default() + 1;
                 facts["cwds"][&cwd] = json!(n);
-                facts["lines"] = json!(facts["lines"].as_u64().unwrap_or(0) + 1);
+                facts["lines"] = json!(facts["lines"].as_u64().unwrap_or_default() + 1);
             }
         } else if !meta["cwd"].is_null() {
             *valid = false;
@@ -831,7 +833,7 @@ fn read_record(
             facts["firstPrompt"] = json!(excerpt(text.clone()));
         }
         facts["lastPrompt"] = json!(excerpt(text));
-        facts["prompts"] = json!(facts["prompts"].as_u64().unwrap_or(0) + 1);
+        facts["prompts"] = json!(facts["prompts"].as_u64().unwrap_or_default() + 1);
     };
     let mut touched = |path: &str| {
         if changed.len() < CHANGED_FILES && !path.is_empty() {
@@ -852,13 +854,13 @@ fn read_record(
                 }
             }
             (Some("response_item"), Some("custom_tool_call" | "function_call")) if p["name"] == "apply_patch" => {
-                let input = p["input"].as_str().map(str::to_owned).unwrap_or_else(|| {
+                let input = p["input"].as_str().map_or_else(|| {
                     p["arguments"]
                         .as_str()
                         .and_then(|a| serde_json::from_str::<Value>(a).ok())
                         .and_then(|a| a["input"].as_str().map(str::to_owned))
                         .unwrap_or_default()
-                });
+                }, str::to_owned);
                 for line in input.lines() {
                     if let Some(path) = ["*** Update File: ", "*** Add File: ", "*** Delete File: "]
                         .iter()
@@ -899,7 +901,7 @@ fn read_record(
                         if matches!(block["name"].as_str(), Some("Edit" | "Write" | "MultiEdit" | "NotebookEdit")) =>
                     {
                         let input = &block["input"];
-                        touched(input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or(""));
+                        touched(input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or_default());
                     }
                     _ => {}
                 }
@@ -931,14 +933,14 @@ fn read_record(
     }
 }
 fn normalized_session(provider: &str, file: &Path, facts: &Value, fallback_id: Option<&str>) -> Value {
-    let id = facts["sessionId"].as_str().or(fallback_id).unwrap_or("");
-    let title = facts["title"].as_str().map(str::to_owned).unwrap_or_else(|| {
+    let id = facts["sessionId"].as_str().or(fallback_id).unwrap_or_default();
+    let title = facts["title"].as_str().map_or_else(|| {
         if id.is_empty() {
             "Untitled session".into()
         } else {
             format!("Untitled · {}", id.chars().take(8).collect::<String>())
         }
-    });
+    }, str::to_owned);
     let resumable = crate::launch::session_id_valid(id);
     let mut session = json!({"provider":provider,"sessionId":id,"title":title,"titleSource":facts["titleSource"].as_str().unwrap_or("fallback"),"cwd":facts["cwd"],"parentId":facts["parentId"],"sourceKind":facts["sourceKind"].as_str().unwrap_or("cli"),"updatedAt":files::modified(file),"resumeCapability":if resumable {"supported"}else{"history-only"},"file":file});
     for key in SUMMARY {
@@ -968,7 +970,7 @@ fn title_index(path: &Path) -> Value {
     let mut titles = json!({});
     records_from(path, true, |v| {
         if let (Some(id), Some(title)) = (v["id"].as_str(), v["thread_name"].as_str().and_then(concise)) {
-            let updated = v["updated_at"].as_str().unwrap_or("");
+            let updated = v["updated_at"].as_str().unwrap_or_default();
             if titles[id]["updated"].as_str().is_none_or(|old| old <= updated) {
                 titles[id] = json!({"title":title,"updated":updated});
             }
@@ -979,11 +981,11 @@ fn title_index(path: &Path) -> Value {
 
 fn regular_files(env: &Env, dir: &Path, ext: &str) -> Vec<PathBuf> {
     if !safe(env, dir) {
-        return Vec::new();
+        return vec![];
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && entry.path().to_string_lossy().ends_with(ext))
-        .map(|entry| entry.into_path())
+        .map(walkdir::DirEntry::into_path)
         .filter(|path| safe(env, path))
         .take(20_000)
         .collect()
@@ -1000,7 +1002,7 @@ fn claude_log(dir: &Path, path: &Path) -> bool {
 pub fn memory_files(dir: &Path) -> Vec<PathBuf> {
     let memory = dir.join("memory");
     if !fs::symlink_metadata(&memory).is_ok_and(|meta| meta.is_dir()) {
-        return Vec::new();
+        return vec![];
     }
     files::entries(&memory)
         .into_iter()
@@ -1065,7 +1067,7 @@ pub fn moved_paths(text: &str, from: &Path, to: &Path, home: &Path) -> Option<St
 
 /// The logs `read_all` reads, as `claude_dirs`, the `cwd` stores and `read_backup` find them.
 fn jobs(env: &Env, on: &[Value]) -> Vec<Job> {
-    let mut jobs = Vec::new();
+    let mut jobs = vec![];
     let root = env.home.join(".claude/projects");
     if on.iter().any(|c| c["provider"] == "claude" || c["id"] == "claude") && safe(env, &root) {
         for entry in files::entries(&root) {
@@ -1120,7 +1122,7 @@ fn claude_dirs(env: &Env, cache: &mut Cache) -> BTreeMap<String, Value> {
         }
         let mut bytes = 0u64;
 
-        let mut sessions = Vec::new();
+        let mut sessions = vec![];
         let mut counts: BTreeMap<String, u64> = BTreeMap::new();
         let mut complete = true;
         for (index, entry) in walkdir::WalkDir::new(&dir).follow_links(false).into_iter().enumerate() {
@@ -1152,7 +1154,7 @@ fn claude_dirs(env: &Env, cache: &mut Cache) -> BTreeMap<String, Value> {
             complete &=
                 facts["ownershipComplete"] == true && facts["cwds"].as_object().is_some_and(|cwds| !cwds.is_empty());
             for (cwd, n) in facts["cwds"].as_object().into_iter().flatten() {
-                *counts.entry(cwd.clone()).or_default() += n.as_u64().unwrap_or(0);
+                *counts.entry(cwd.clone()).or_default() += n.as_u64().unwrap_or_default();
             }
             {
                 let stem = f.path().file_stem().unwrap_or_default().to_string_lossy();
@@ -1273,7 +1275,7 @@ type BackupFile = (String, String, PathBuf, PathBuf, PathBuf);
 /// move of the copy that stopped part-way is finished, part of it is still in the folder it was moving from, and is
 /// listed from there.
 fn backup_files(env: &Env, on: &[Value]) -> Vec<BackupFile> {
-    let mut out: Vec<BackupFile> = Vec::new();
+    let mut out: Vec<BackupFile> = vec![];
     // A copy whose folder isn't there now, as on a drive that isn't connected, lists nothing.
     for copy in crate::backup::dirs(env) {
         backup_files_in(env, on, &copy, &mut out);
@@ -1315,11 +1317,11 @@ fn backup_files_in(env: &Env, on: &[Value], copy: &Path, out: &mut Vec<BackupFil
 /// outside home, so each must stay inside it, with no link on the way; what a run that stopped left is skipped.
 fn copied_logs(root: &Path, dir: &Path) -> Vec<PathBuf> {
     if !crate::backup::inside(root, dir) || !dir.is_dir() {
-        return Vec::new();
+        return vec![];
     }
     files::walk(dir, true)
         .filter(|entry| entry.file_type().is_file() && crate::backup::is_log(entry.path()))
-        .map(|entry| entry.into_path())
+        .map(walkdir::DirEntry::into_path)
         .filter(|path| {
             path.strip_prefix(root)
                 .is_ok_and(|rest| !rest.components().any(|c| c.as_os_str().to_string_lossy().starts_with(".laci-")))
@@ -1342,7 +1344,7 @@ pub fn kept(env: &Env) -> BTreeSet<String> {
 }
 const KEPT: &str = "sessions.json";
 pub fn kept_key(session: &Value) -> String {
-    format!("{}:{}", session["provider"].as_str().unwrap_or(""), session["sessionId"].as_str().unwrap_or(""))
+    format!("{}:{}", session["provider"].as_str().unwrap_or_default(), session["sessionId"].as_str().unwrap_or_default())
 }
 pub fn keep(env: &Env, sessions: &[Value], on: bool) -> crate::Result<usize> {
     let mut all = kept(env);
@@ -1378,7 +1380,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
         if !safe(env, &dir) {
             continue;
         }
-        match link["kind"].as_str().unwrap_or("") {
+        match link["kind"].as_str().unwrap_or_default() {
             "cwd" => {
                 let field = link["field"].as_str().unwrap_or("cwd");
                 let titles = if provider == "codex" {
@@ -1455,9 +1457,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
                     let text = files::read_limit(&file, 256 * 1024).unwrap_or_default();
                     let title = text
                         .lines()
-                        .find_map(|l| l.strip_prefix("# "))
-                        .map(crate::readers::strip_md)
-                        .unwrap_or_else(|| file.file_name().unwrap_or_default().to_string_lossy().into_owned());
+                        .find_map(|l| l.strip_prefix("# ")).map_or_else(|| file.file_name().unwrap_or_default().to_string_lossy().into_owned(), crate::readers::strip_md);
                     let key = format!("{id}:{}", file.strip_prefix(&dir).unwrap_or(&file).display());
                     out.items.insert(key.clone(), json!({"id":key,"connector":id,"file":file,"at":files::modified(&file),"bytes":fs::metadata(&file).map_or(0,|m|m.len()),"lines":0,"title":title}));
                     out.mentions.insert(key, text);
@@ -1471,9 +1471,7 @@ pub fn read_all(env: &Env, on: &[Value]) -> AgentData {
             let mut session = session.clone();
             session["connector"] = on
                 .iter()
-                .find(|c| c["provider"] == "claude" || c["id"] == "claude")
-                .map(|c| c["id"].clone())
-                .unwrap_or_else(|| json!("claude"));
+                .find(|c| c["provider"] == "claude" || c["id"] == "claude").map_or_else(|| json!("claude"), |c| c["id"].clone());
             out.sessions.push(session);
         }
         if let Some(p) = c["path"].as_str() {
@@ -1567,7 +1565,7 @@ mod tests {
             payload["cwd"] = json!(abs("/projects/old"));
             let mut text = format!("{}\n", json!({"type":"session_meta","payload":payload}));
             text.push_str(&"{}\n".repeat(METADATA_RECORDS));
-            text.push_str(&format!("{}\n", json!({"type":"session_meta","payload":{"cwd":abs("/projects/latest")}})));
+            let _ = write!(&mut text, "{}\n", json!({"type":"session_meta","payload":{"cwd":abs("/projects/latest")}}));
             fs::write(&log, text).unwrap();
             let facts = session_facts(&log, "codex");
             assert_eq!(facts["cwd"], abs("/projects/latest"));
@@ -1595,7 +1593,7 @@ mod tests {
                 };
                 let mut text = head.iter().map(|v| format!("{v}\n")).collect::<String>();
                 if boundary == "bytes" {
-                    text.push_str(&format!("{}\n", json!({"padding":"x".repeat(1024 * 1024)})).repeat(9));
+                    let _ = write!(&mut text, "{}\n", json!({"padding":"x".repeat(1024 * 1024)}).repeat(9));
                 } else {
                     text.push_str(&"{}\n".repeat(METADATA_RECORDS));
                 }
@@ -1604,7 +1602,7 @@ mod tests {
                 } else {
                     json!({"type":"custom-title","customTitle":"Renamed late","cwd":abs("/projects/latest")})
                 };
-                text.push_str(&format!("{tail}\n"));
+                let _ = write!(&mut text, "{tail}\n");
                 fs::write(&log, text).unwrap();
                 let facts = session_facts(&log, provider);
                 assert_eq!(facts["cwd"], abs("/projects/latest"), "{provider}/{boundary}");
@@ -1671,7 +1669,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let env = Env::for_home(home.path().to_owned());
         let root = env.home.join(".claude/projects").join(paths::enc(env.home.to_str().unwrap()));
-        let mut logs = Vec::new();
+        let mut logs = vec![];
         for i in 0..6 {
             let id = format!("12345678-1234-1234-1234-12345678900{i}");
             let log = root.join(format!("{id}.jsonl"));

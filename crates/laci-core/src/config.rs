@@ -13,13 +13,13 @@ use std::{fs, path::Path, sync::LazyLock};
 static APP_NAME: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[\w.+-]{1,40}$").expect("app name pattern"));
 static EXTENSION: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^\.[A-Za-z0-9]{1,10}$").expect("extension pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^\.[A-Za-z\d]{1,10}$").expect("extension pattern"));
 static JSON_FIELD: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[A-Za-z_][\w.-]{0,40}$").expect("JSON field pattern"));
 static CONNECTOR_SLUG: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"[^a-z0-9]+").expect("connector slug pattern"));
+    LazyLock::new(|| regex::Regex::new(r"[^a-z\d]+").expect("connector slug pattern"));
 static CONNECTOR_ID: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"^custom-[a-z0-9][a-z0-9-]*$").expect("connector ID pattern"));
+    LazyLock::new(|| regex::Regex::new(r"^custom-[a-z\d][a-z\d-]*$").expect("connector ID pattern"));
 
 pub fn load(env: &Env) -> Value {
     let file = env.config_dir.join("config.json");
@@ -85,7 +85,7 @@ pub fn save(env: &Env, c: &Value) -> Result<()> {
 }
 pub fn validate_roots(env: &Env, roots: &Value) -> Result<Value> {
     let array = roots.as_array().ok_or("Pick folders to scan")?;
-    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    let mut roots: Vec<std::path::PathBuf> = vec![];
     for value in array {
         let raw = value.as_str().ok_or("Invalid folder")?;
         let requested = paths::expand(raw.trim(), &env.home);
@@ -311,13 +311,13 @@ pub fn validate_apps(apps: &Value) -> Result<Value> {
     Ok(out)
 }
 pub fn validate_connector(env: &Env, raw: &Value) -> Result<Value> {
-    let name = raw["name"].as_str().unwrap_or("").trim();
+    let name = raw["name"].as_str().unwrap_or_default().trim();
     if name.is_empty() || name.chars().count() > 40 {
         return Err("Give the connector a name (up to 40 characters)".into());
     }
     let agent = if raw["agent"].is_null() { None } else { Some(crate::providers::validate_agent(env, &raw["agent"])?) };
     let mut link = raw["link"].clone();
-    let kind = raw["link"]["kind"].as_str().unwrap_or("");
+    let kind = raw["link"]["kind"].as_str().unwrap_or_default();
     if agent.is_some() && matches!(kind, "" | "none") {
         // A tool Laci only starts: it keeps no history Laci can read.
         link = json!({"kind":"none"});
@@ -352,9 +352,7 @@ pub fn validate_connector(env: &Env, raw: &Value) -> Result<Value> {
     }
     let slug = CONNECTOR_SLUG.replace_all(&name.to_lowercase(), "-").trim_matches('-').to_owned();
     let id = raw["id"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("custom-{}", if slug.is_empty() { "tool" } else { &slug }));
+        .as_str().map_or_else(|| format!("custom-{}", if slug.is_empty() { "tool" } else { &slug }), str::to_owned);
     if !CONNECTOR_ID.is_match(&id) {
         return Err("Invalid connector id".into());
     }

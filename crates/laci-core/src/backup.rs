@@ -202,7 +202,7 @@ pub(crate) fn is_log(path: &Path) -> bool {
 /// How many bytes the packed file `path` holds once unpacked, as its frame header says.
 pub(crate) fn content_size(path: &Path) -> Option<u64> {
     let file = platform::open_nofollow(path).ok()?;
-    let mut head = Vec::new();
+    let mut head = vec![];
     file.take(HEADER).read_to_end(&mut head).ok()?;
     zstd::zstd_safe::get_frame_content_size(&head).ok().flatten()
 }
@@ -211,7 +211,7 @@ pub(crate) fn content_size(path: &Path) -> Option<u64> {
 /// length while still plain. What the copy takes on the disk is the file's length (`storage`).
 pub(crate) fn chat_size(path: &Path) -> u64 {
     let size = if is_packed(path) { content_size(path) } else { fs::metadata(path).ok().map(|meta| meta.len()) };
-    size.unwrap_or(0)
+    size.unwrap_or_default()
 }
 
 /// The chat log the copy's file `path` holds: unpacked as it is read, or read as it is while still plain.
@@ -294,7 +294,7 @@ fn kept_files(root: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
         .follow_links(false)
         .into_iter()
         .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with(MOVE))
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file())
         .filter(|e| {
             let name = e.file_name().to_string_lossy();
@@ -337,12 +337,12 @@ pub struct Packing {
 /// packed file is checked byte for byte before the plain one goes. One that can't be packed stays as it is, and
 /// laci.log says why: the run goes on. Says what it packed.
 pub(crate) fn convert(env: &Env, root: &Path) -> Packing {
-    let plain: Vec<PathBuf> = connector_dirs(env, root)
+    let plain = connector_dirs(env, root)
         .iter()
         .flat_map(|dir| kept_files(dir.as_path()))
         .map(walkdir::DirEntry::into_path)
         .filter(|path| path.extension().is_some_and(|ext| KINDS.iter().any(|kind| ext == *kind)))
-        .collect();
+        .collect::<Vec<_>>();
     let mut packing = Packing::default();
     for file in plain {
         match convert_one(&file, &packed(&file)) {
@@ -367,7 +367,7 @@ fn convert_one(plain: &Path, target: &Path) -> Result<(u64, u64)> {
         // A run since copied the chat again, packed: that copy is the newer one unless it records that it holds
         // less, as when a Laci before 3.1 copied a log that had grown since into the plain file.
         Ok(packed) if packed.is_file() => {
-            if !content_size(target).is_some_and(|size| size < meta.len()) {
+            if content_size(target).is_none_or(|size| size >= meta.len()) {
                 fs::remove_file(plain).map_err(|e| e.to_string())?;
                 sync_dir(folder)?;
                 return Ok((meta.len() + packed.len(), packed.len()));
@@ -405,7 +405,7 @@ fn convert_one(plain: &Path, target: &Path) -> Result<(u64, u64)> {
 /// run, under the change lock, writes these, so none of them is in use. Folders a move set aside or copied into
 /// (`.laci-move-…`) stay: one can hold the only copy of a chat, and finishing that move puts it right.
 pub(crate) fn remove_leftovers(env: &Env, root: &Path) {
-    let mut found = Vec::new();
+    let mut found = vec![];
     for dir in connector_dirs(env, root) {
         let mut walk = walkdir::WalkDir::new(&dir).follow_links(false).into_iter();
         while let Some(entry) = walk.next() {
@@ -522,8 +522,8 @@ mod tests {
         let text = "{\"type\":\"user\"}\n".repeat(5000);
         fs::write(&src, &text).unwrap();
         let target = packed(&src);
-        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(text.len() as u64));
-        assert_eq!(content_size(&target), Some(text.len() as u64));
+        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(text.len() as _));
+        assert_eq!(content_size(&target), Some(text.len() as _));
         assert!(fs::metadata(&target).unwrap().len() < text.len() as u64 / 4);
         let mut back = String::new();
         open(&target).unwrap().read_to_string(&mut back).unwrap();
@@ -534,8 +534,8 @@ mod tests {
         let replacement = temp.path().join("replacement");
         fs::write(&replacement, &longer).unwrap();
         fs::rename(&replacement, &src).unwrap();
-        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(longer.len() as u64));
-        assert_eq!(content_size(&target), Some(longer.len() as u64));
+        assert_eq!(pack(&src, &target).unwrap().map(|meta| meta.len()), Some(longer.len() as _));
+        assert_eq!(content_size(&target), Some(longer.len() as _));
         // A file that gets shorter while it is read leaves the copy as it was.
         let before = fs::read(&target).unwrap();
         let mut input = std::io::Cursor::new(b"short".to_vec());

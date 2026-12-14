@@ -13,7 +13,7 @@ use std::{
 };
 
 pub fn string<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or("")
+    value[key].as_str().unwrap_or_default()
 }
 pub fn array(value: &Value) -> Vec<Value> {
     value.as_array().cloned().unwrap_or_default()
@@ -276,7 +276,7 @@ pub fn long_action(env: &Env, snap: &Value, name: &str, b: &Value, by: &str) -> 
                 activity::record_journal(env, &moved["settled"], None, by);
             }
             activity::record_journal(env, &moved["journal"], None, by);
-            let bytes = moved["bytes"].as_u64().unwrap_or(0);
+            let bytes = moved["bytes"].as_u64().unwrap_or_default();
             let value = json!({"journal":moved["journal"],"dest":paths::tilde(Path::new(string(&moved, "dest")), &env.home),
                 "moved":moved["moved"],"bytes":bytes,"size":scan::bytes(bytes)});
             // The sessions only the copy holds are listed from where it is now.
@@ -299,7 +299,7 @@ fn undo_journal(env: &Env, id: &str, by: &str) -> Result<Value> {
     let entry = activity::read_log(env, 300).into_iter().find(|e| e["journal"] == j["id"]);
     activity::record(
         env,
-        json!({"by":by,"title":format!("Undid: {}",string(&j,"title")),"say":{"form":"undid"},"undoes":entry.map(|e|e["id"].clone()).unwrap_or_else(||json!(format!("j:{}",string(&j,"id"))))}),
+        json!({"by":by,"title":format!("Undid: {}",string(&j,"title")),"say":{"form":"undid"},"undoes":entry.map_or_else(||json!(format!("j:{}",string(&j,"id"))), |e|e["id"].clone())}),
     );
     let mut out = json!({"journal":j});
     // What the Undo left out is told with it.
@@ -324,9 +324,9 @@ fn backup_run(env: &Env, snap: &Value, by: &str, always: bool) -> Result<Value> 
     }
     // The first run after the upgrade packs the plain files of the copy: gigabytes freed, and nothing copied.
     let packing = &result["packing"];
-    let packed = packing["files"].as_u64().unwrap_or(0);
+    let packed = packing["files"].as_u64().unwrap_or_default();
     if packed > 0 {
-        let (before, after) = (packing["before"].as_u64().unwrap_or(0), packing["after"].as_u64().unwrap_or(0));
+        let (before, after) = (packing["before"].as_u64().unwrap_or_default(), packing["after"].as_u64().unwrap_or_default());
         let sizes = format!("{} → {}", scan::bytes(before), scan::bytes(after));
         let files = format!("{} file{}", grouped(packed), if packed == 1 { "" } else { "s" });
         activity::record(
@@ -336,13 +336,13 @@ fn backup_run(env: &Env, snap: &Value, by: &str, always: bool) -> Result<Value> 
         );
         result["packing"]["said"] = json!(format!("Packed the copy of AI chats: {files}, {sizes}"));
     }
-    let copied = result["copied"].as_u64().unwrap_or(0);
-    result["size"] = json!(scan::bytes(result["bytes"].as_u64().unwrap_or(0)));
+    let copied = result["copied"].as_u64().unwrap_or_default();
+    result["size"] = json!(scan::bytes(result["bytes"].as_u64().unwrap_or_default()));
     result["dest"] = json!(paths::tilde(Path::new(string(&result, "dest")), &env.home));
     result["kept"] = json!(format!(
         "{} kept · {} in {}",
-        scan::plural(result["sessions"].as_u64().unwrap_or(0), "session"),
-        scan::bytes(result["total"].as_u64().unwrap_or(0)),
+        scan::plural(result["sessions"].as_u64().unwrap_or_default(), "session"),
+        scan::bytes(result["total"].as_u64().unwrap_or_default()),
         string(&result, "dest")
     ));
     if copied > 0 || always {
@@ -373,9 +373,9 @@ fn chosen_entry(only: &Value, before: &Value, projects: usize, by: &str) -> Valu
             let (folders, outside) = (list.len(), only["outside"] == true);
             // As the window says it: by projects, else by folders, else the chats outside every project, or none.
             let chosen = if projects > 0 {
-                format!("{} you chose", scan::plural(projects as u64, "project"))
+                format!("{} you chose", scan::plural(projects as _, "project"))
             } else {
-                format!("{} you chose", scan::plural(folders as u64, "folder"))
+                format!("{} you chose", scan::plural(folders as _, "folder"))
             };
             // In Detailed's words, as its Log shows the title; Simple tells the parts in its own.
             let title = match (folders, outside) {
@@ -399,9 +399,7 @@ fn kept_scan(env: &Env) -> (Value, Value) {
     // A scan of many projects is megabytes: more than `files::text` reads.
     files::read_limit(&env.cache_dir.join("snapshot-v2.json"), SNAPSHOT_BYTES)
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .filter(|v| v["home"] == env.home.to_string_lossy().as_ref())
-        .map(|mut v| (v["snapshot"]["nodes"].take(), v["snapshot"]["sessions"].take()))
-        .unwrap_or_else(|| (json!({}), json!([])))
+        .filter(|v| v["home"] == env.home.to_string_lossy().as_ref()).map_or_else(|| (json!({}), json!([])), |mut v| (v["snapshot"]["nodes"].take(), v["snapshot"]["sessions"].take()))
 }
 
 /// `laci backup`: the backup "Back up now" makes, without the window and without a scan. It needs only the agents
@@ -416,7 +414,7 @@ pub fn backup_now(env: &Env, by: &str) -> Result<String> {
     let snap = json!({"connectors":crate::agents::connectors(env, &cfg),"nodes":nodes,"sessions":sessions});
     let _long = ops::LongRun::start(env, false);
     let result = backup_run(env, &snap, by, false)?;
-    let copied = result["copied"].as_u64().unwrap_or(0);
+    let copied = result["copied"].as_u64().unwrap_or_default();
     let only = if result["only"] == true { " of the projects you chose" } else { "" };
     let said = format!("Copied {}{only} · {}", scan::plural(copied, "file"), string(&result, "kept"));
     Ok(match result["packing"]["said"].as_str() {
@@ -549,14 +547,14 @@ impl Service {
             (None, None) => {}
             _ => return Err("Invalid checkbox identity".into()),
         }
-        let line = body["line"].as_u64().unwrap_or(0) as usize;
+        let line = body["line"].as_u64().unwrap_or_default() as usize;
         let known = array(&node["tasks"])
             .into_iter()
             .filter(|task| task["file"] == file && task["text"] == text && task["kind"] == "check")
             .collect::<Vec<_>>();
         let occurrence = known
             .iter()
-            .position(|task| line > 0 && task["line"].as_u64() == Some(line as u64))
+            .position(|task| line > 0 && task["line"].as_u64() == Some(line as _))
             .or_else(|| (known.len() == 1).then_some(0))
             .ok_or("Couldn't identify that checkbox. Rescan and try again.")?;
         sidecar::checkbox_occurrence(path, text, occurrence, known.len())
@@ -639,14 +637,10 @@ impl Service {
         };
         let value = self.execute_action(name, b, by)?;
         let refresh = match name {
-            "archive" | "restore" | "delete" | "move" | "undo" | "log/undo" | "setup/save" | "new" => Refresh::full(),
-            "connector/add" | "connector/remove" => Refresh { watches: true, ..Refresh::agents() },
+            "archive" | "restore" | "delete" | "move" | "undo" | "log/undo" | "setup/save" | "new" | "clean" => Refresh::full(),
+            "connector/add" | "connector/remove" | "session/delete" | "storage/free" | "apply" => Refresh { watches: true, ..Refresh::agents() },
             "apply" if matches!(apply_kind.as_deref(), Some("archive" | "trash" | "clear")) => Refresh::full(),
-            "apply" => Refresh { watches: true, ..Refresh::agents() },
-            "backup/auto" | "backup/only" | "backup/restore" | "session/keep" => Refresh::agents(),
-            "session/delete" | "storage/free" => Refresh { watches: true, ..Refresh::agents() },
-            "proposal/dismiss" => Refresh::agents(),
-            "clean" => Refresh::full(),
+            "backup/auto" | "backup/only" | "backup/restore" | "session/keep" | "proposal/dismiss" => Refresh::agents(),
             "secrets/keep-out" => Refresh { projects: BTreeSet::from([string(b, "id").into()]), ..Refresh::default() },
             "report/close" => Refresh::reports(),
             _ => Refresh::default(),
@@ -672,7 +666,7 @@ impl Service {
                 let value = string(b, "value");
                 ops::with_lock(&self.env, || {
                     let latest = readers::tasks(&dir);
-                    let before = latest["meta"][key].as_str().unwrap_or("");
+                    let before = latest["meta"][key].as_str().unwrap_or_default();
                     sidecar::set_meta(&dir, key, value)?;
                     if before != value {
                         let name = string(&node, "name");
@@ -778,7 +772,7 @@ impl Service {
                             let now = readers::strip_md(&to);
                             let after = sidecar::checkbox(&task_path, task.line, &now)?;
                             (
-                                to.clone(),
+                                to,
                                 json!({"type":"edit","file":file,"text":now,"was":was,"line":after.line,"occurrence":after.occurrence,"count":after.count}),
                                 format!("Edited a to-do in {name}"),
                                 "editedTodo",
@@ -803,7 +797,7 @@ impl Service {
                     };
                     activity::record(
                         &self.env,
-                        json!({"by":by,"title":title,"say":{"form":form,"name":name},"detail":detail,"path":dir,"key":format!("todo:{}:{}:{}:{}",dir.display(),string(&undo,"file"),readers::strip_md(&detail),undo["occurrence"].as_u64().unwrap_or(0)),"undo":undo}),
+                        json!({"by":by,"title":title,"say":{"form":form,"name":name},"detail":detail,"path":dir,"key":format!("todo:{}:{}:{}:{}",dir.display(),string(&undo,"file"),readers::strip_md(&detail),undo["occurrence"].as_u64().unwrap_or_default()),"undo":undo}),
                     );
                     Ok(())
                 })?;
@@ -852,12 +846,12 @@ impl Service {
                 let previous = self.notes_saved.get(id).cloned();
                 let entry_id = ops::with_lock(&self.env, || {
                     let latest = readers::tasks(&dir);
-                    let before = latest["notes"].as_str().unwrap_or("");
+                    let before = latest["notes"].as_str().unwrap_or_default();
                     let key = format!("notes:{}", dir.display());
                     let latest_entry = activity::read_log(&self.env, 300).into_iter().find(|e| e["key"] == key);
                     let sitting = by != "app"
                         || previous.as_ref().is_none_or(|(time, entry)| {
-                            time.elapsed() > Duration::from_secs(600)
+                            time.elapsed() > Duration::from_mins(10)
                                 || latest_entry.as_ref().is_none_or(|e| e["id"] != *entry || e["canUndo"] != true)
                         });
                     sidecar::set_notes(&dir, &text)?;
@@ -983,10 +977,10 @@ impl Service {
             "clean" => {
                 let snap = self.snapshot()?;
                 let node = self.node(id)?;
-                let parts: Vec<Value> = array(&node["size"]["parts"])
+                let parts= array(&node["size"]["parts"])
                     .iter()
                     .map(|p| json!(std::path::Path::new(string(&node, "path")).join(string(p, "path"))))
-                    .collect();
+                    .collect::<Vec<_>>();
                 if parts.is_empty() {
                     return Err("Nothing to clean in this project".into());
                 }
@@ -1025,12 +1019,12 @@ impl Service {
             }
             "session/delete" => {
                 let snap = self.snapshot()?;
-                let files: Vec<String> = b["files"]
+                let files = b["files"]
                     .as_array()
                     .ok_or("Choose the sessions to delete")?
                     .iter()
                     .map(|f| f.as_str().map(str::to_owned).ok_or("Invalid session"))
-                    .collect::<std::result::Result<_, _>>()?;
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
                 let journal = ops::delete_sessions(&self.env, &snap, &files)?;
                 self.journaled(journal, None, by)
             }
@@ -1045,7 +1039,7 @@ impl Service {
                 let result = storage::free(&self.env, string(b, "part"))?;
                 activity::record(
                     &self.env,
-                    json!({"by":by,"title":result["title"],"say":result["say"],"detail":format!("{} freed",scan::bytes(result["freed"].as_u64().unwrap_or(0)))}),
+                    json!({"by":by,"title":result["title"],"say":result["say"],"detail":format!("{} freed",scan::bytes(result["freed"].as_u64().unwrap_or_default()))}),
                 );
                 Ok(result)
             }
@@ -1300,7 +1294,7 @@ impl Service {
                 Ok(readers::health(&paths::workspace_path(string(&node, "path"), &self.env)?))
             }
             "ls" => {
-                let raw = b["path"].as_str().unwrap_or(self.env.home.to_str().unwrap_or(""));
+                let raw = b["path"].as_str().unwrap_or(self.env.home.to_str().unwrap_or_default());
                 let path = paths::workspace_path(raw, &self.env)?;
                 if !path.is_dir() {
                     return Err("That folder doesn't exist anymore".into());
@@ -1312,12 +1306,12 @@ impl Service {
                     .take(5000)
                     .map(|e| {
                         let (path, meta) = (e.path(), e.metadata().ok());
-                        let link = meta.as_ref().is_some_and(|m| m.is_symlink());
+                        let link = meta.as_ref().is_some_and(std::fs::Metadata::is_symlink);
                         let (dir, at) = if link {
                             let allowed = paths::workspace_path(&path.to_string_lossy(), &self.env).is_ok();
                             (allowed && path.is_dir(), files::modified(&path))
                         } else {
-                            let dir = meta.as_ref().is_some_and(|m| m.is_dir());
+                            let dir = meta.as_ref().is_some_and(std::fs::Metadata::is_dir);
                             (dir, meta.as_ref().map(files::modified_at).unwrap_or_default())
                         };
                         let hidden = platform::hidden(&e.file_name());
@@ -1375,7 +1369,7 @@ impl Service {
     }
     /// Optional shallow discovery. Opening Settings never walks Home or selects suggestions.
     fn discover_roots(&self) -> Result<Value> {
-        let mut candidates = Vec::new();
+        let mut candidates = vec![];
         let mut inspected = 0usize;
         let started = Instant::now();
         for entry in fs::read_dir(&self.env.home)
@@ -1406,7 +1400,7 @@ impl Service {
                 break;
             }
         }
-        candidates.sort_by_key(|c| std::cmp::Reverse(c["repos"].as_u64().unwrap_or(0)));
+        candidates.sort_by_key(|c| std::cmp::Reverse(c["repos"].as_u64().unwrap_or_default()));
         Ok(json!({"candidates":candidates,"limited":inspected>=4000 || started.elapsed()>Duration::from_secs(2)}))
     }
     pub fn agent_context(&mut self, body: &Value) -> Result<(crate::launch::LaunchRequest, Option<Value>)> {
@@ -1586,7 +1580,7 @@ impl Service {
     }
 }
 /// Where a link in a project's README leads.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum LinkTarget {
     /// A document inside the project, for the system's default viewer.
     Open(PathBuf),
@@ -1613,7 +1607,7 @@ fn percent_decoded(text: &str) -> Option<String> {
 /// the project, also after links on disk are followed.
 pub fn link_target(project: &Path, href: &str) -> Result<LinkTarget> {
     let outside = "That link leads outside this project";
-    let raw = href.split(['#', '?']).next().unwrap_or("");
+    let raw = href.split(['#', '?']).next().unwrap_or_default();
     let decoded = percent_decoded(raw).unwrap_or_else(|| raw.to_owned());
     // Like on code hosts, a leading slash means the top of the project.
     let relative = decoded.trim_start_matches('/');

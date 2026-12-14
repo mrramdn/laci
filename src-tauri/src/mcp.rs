@@ -4,7 +4,7 @@ use laci_core::{
     paths, platform, scan,
     service::{Service, array, string},
 };
-use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::*, service::RequestContext};
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt, model::{ServerConfig, ServerCapabilities, Implementation, PaginatedRequestParams, ListPromptsResult, GetPromptRequestParams, GetPromptResponse, GetPromptResult, PromptMessage, Role, ListToolsResult, Tool, CallToolRequestParams, CallToolResponse, ConstString, CallToolResult, ContentBlock, Prompt, PromptArgument, ToolAnnotations}, service::RequestContext};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, LazyLock, Mutex},
@@ -37,7 +37,7 @@ impl ServerHandler for Mcp {
         let name = request.name;
         let text = tokio::task::spawn_blocking(move || {
             let (service, scanned) = &mut *engine.lock().map_err(|_| "The engine stopped; restart laci".to_owned())?;
-            if scanned.elapsed() > Duration::from_secs(60) {
+            if scanned.elapsed() > Duration::from_mins(1) {
                 service.rescan()?;
                 *scanned = Instant::now();
             }
@@ -68,7 +68,7 @@ impl ServerHandler for Mcp {
         let args = Value::Object(request.arguments.unwrap_or_default());
         let result = tokio::task::spawn_blocking(move || {
             let (service, scanned) = &mut *engine.lock().map_err(|_| "The engine stopped; restart laci".to_owned())?;
-            if scanned.elapsed() > Duration::from_secs(60) {
+            if scanned.elapsed() > Duration::from_mins(1) {
                 service.rescan()?;
                 *scanned = Instant::now();
             }
@@ -109,7 +109,7 @@ impl ServerHandler for Mcp {
 pub fn run(env: Env) -> Result<(), String> {
     let mut engine = Service::new(env);
     engine.current = None;
-    let server = Mcp { engine: Arc::new(Mutex::new((engine, Instant::now() - Duration::from_secs(61)))) };
+    let server = Mcp { engine: Arc::new(Mutex::new((engine, Instant::now().checked_sub(Duration::from_secs(61)).unwrap()))) };
     tokio::runtime::Runtime::new().map_err(|e| e.to_string())?.block_on(async {
         let service = server.serve(rmcp::transport::stdio()).await.map_err(|e| e.to_string())?;
         service.waiting().await.map_err(|e| e.to_string())?;
@@ -280,7 +280,7 @@ fn call(service: &mut Service, name: &str, args: &Value) -> Result<Value, String
             let words = words(args);
             let read = array(&log["entries"]);
             let searched = read.len();
-            let entries: Vec<Value> = read
+            let entries = read
                 .into_iter()
                 .filter(|e| under.as_deref().is_none_or(|p| touches(e, p)))
                 .filter(|e| args["undoable"] != true || e["canUndo"] == true)
@@ -289,7 +289,7 @@ fn call(service: &mut Service, name: &str, args: &Value) -> Result<Value, String
                     has_words(&words, &text)
                 })
                 .map(|e| change(&e))
-                .collect();
+                .collect::<Vec<_>>();
             let mut out = Page::of(args, 30).answer("entries", entries);
             // total counts matches among the entries read: the newest 300, or fewer when they are long.
             out["searched"] = json!(searched);
@@ -523,21 +523,18 @@ fn call(service: &mut Service, name: &str, args: &Value) -> Result<Value, String
             let words = string(args, "report").to_lowercase();
             let reports = array(&s["reports"]);
             let exact = reports.iter().find(|r| r["id"] == string(args, "report"));
-            let report = match exact {
-                Some(r) => r.clone(),
-                None => {
-                    let found: Vec<_> = reports
-                        .iter()
-                        .filter(|r| {
-                            let hay = format!("{} {}", string(r, "id"), string(r, "title")).to_lowercase();
-                            !words.trim().is_empty() && words.split_whitespace().all(|w| hay.contains(w))
-                        })
-                        .collect();
-                    match found.as_slice() {
-                        [one] => (*one).clone(),
-                        [] => return Err("No report matches. Use list_reports to find its id.".into()),
-                        _ => return Err("More than one report matches; use its id (the file name)".into()),
-                    }
+            let report = if let Some(r) = exact { r.clone() } else {
+                let found: Vec<_> = reports
+                    .iter()
+                    .filter(|r| {
+                        let hay = format!("{} {}", string(r, "id"), string(r, "title")).to_lowercase();
+                        !words.trim().is_empty() && words.split_whitespace().all(|w| hay.contains(w))
+                    })
+                    .collect();
+                match found.as_slice() {
+                    [one] => (*one).clone(),
+                    [] => return Err("No report matches. Use list_reports to find its id.".into()),
+                    _ => return Err("More than one report matches; use its id (the file name)".into()),
                 }
             };
             let state = if string(args, "state").is_empty() { "done" } else { string(args, "state") };
@@ -621,14 +618,14 @@ struct Page {
 impl Page {
     fn of(args: &Value, default: usize) -> Self {
         Self {
-            offset: args["offset"].as_u64().unwrap_or(0) as usize,
-            limit: args["limit"].as_u64().map_or(default, |n| n as usize),
+            offset: args["offset"].as_u64().unwrap_or_default() as _,
+            limit: args["limit"].as_u64().map_or(default, |n| n as _),
         }
     }
     /// `{<key>: this page, total, offset, more}`, so an agent knows whether to ask for the next page.
     fn answer(&self, key: &str, items: Vec<Value>) -> Value {
         let total = items.len();
-        let shown: Vec<Value> = items.into_iter().skip(self.offset).take(self.limit).collect();
+        let shown = items.into_iter().skip(self.offset).take(self.limit).collect::<Vec<_>>();
         let more = self.offset + shown.len() < total;
         json!({key:shown,"total":total,"offset":self.offset,"more":more})
     }
@@ -787,12 +784,12 @@ fn details(env: &Env, s: &Value, mut n: Value) -> Result<Value, String> {
     }
     let path = string(&n, "path").to_owned();
     // Conversations, as the app counts them: a subagent's log belongs to the conversation that ran it.
-    let sessions: Vec<Value> = array(&s["sessions"])
+    let sessions = array(&s["sessions"])
         .into_iter()
         .filter(|session| session["sourceKind"] != "subagent")
         .filter(|session| session["cwd"].as_str().is_some_and(|cwd| Path::new(cwd).starts_with(&path)))
         .map(|session| brief(&session))
-        .collect();
+        .collect::<Vec<_>>();
     n["agentSessionCount"] = json!(sessions.len());
     n["agentSessions"] = json!(newest(sessions, NEWEST));
     n["sessions"] = json!(
@@ -803,7 +800,7 @@ fn details(env: &Env, s: &Value, mut n: Value) -> Result<Value, String> {
                 let mut record = s["claude"][id].clone();
                 let logs = array(&record["sessions"]).len();
                 record["sessionCount"] =
-                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or(0) as usize));
+                    json!(logs.saturating_sub(record["subagentLogs"].as_u64().unwrap_or_default() as _));
                 if let Some(record) = record.as_object_mut() {
                     for heavy in ["sessions", "gone", "cwds"] {
                         record.remove(heavy);
@@ -813,8 +810,8 @@ fn details(env: &Env, s: &Value, mut n: Value) -> Result<Value, String> {
             })
             .collect::<Vec<_>>()
     );
-    let items: Vec<Value> =
-        array(&n["agents"]["items"]).iter().filter_map(Value::as_str).map(|id| brief(&s["items"][id])).collect();
+    let items =
+        array(&n["agents"]["items"]).iter().filter_map(Value::as_str).map(|id| brief(&s["items"][id])).collect::<Vec<_>>();
     n["agentItemCount"] = json!(items.len());
     n["agentItems"] = json!(newest(items, NEWEST));
     // Every item's id again; agentItems and agentItemCount say the same in less.
@@ -884,7 +881,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             std::cmp::Reverse(string(&b["lastActivity"], "at")),
         ))
     });
-    let mut items = Vec::new();
+    let mut items = vec![];
     if kind.is_empty() || kind == "todo" {
         for n in &nodes {
             for t in array(&n["tasks"]).iter().filter(|t| t["done"] == false) {
@@ -924,7 +921,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             let about = |text: &Value| own.is_none_or(|own| array(&own["open"]).contains(text));
             let mut listed = false;
             for (i, text) in array(&r["open"]).iter().enumerate() {
-                if !about(text) || !fits(&format!("{} {}", text.as_str().unwrap_or(""), string(&r, "title"))) {
+                if !about(text) || !fits(&format!("{} {}", text.as_str().unwrap_or_default(), string(&r, "title"))) {
                     continue;
                 }
                 // A string, as close_report_item takes it: its number among all the report's items.
@@ -934,7 +931,7 @@ fn open_items(service: &mut Service, args: &Value) -> Result<Value, String> {
             // A report lists its first open items. Words can't match the rest, unless the title alone holds them all.
             let shown = array(&r["open"]).iter().filter(|text| about(text)).count() as u64;
             let hidden = if words.is_empty() || fits(string(&r, "title")) {
-                own.map_or(&r["openCount"], |own| &own["openCount"]).as_u64().unwrap_or(0).saturating_sub(shown)
+                own.map_or(&r["openCount"], |own| &own["openCount"]).as_u64().unwrap_or_default().saturating_sub(shown)
             } else {
                 0
             };
@@ -1026,7 +1023,7 @@ fn validate_args(name: &str, args: &Value) -> Result<(), String> {
         if let Some(choices) = rule["enum"].as_array()
             && !choices.contains(value)
         {
-            let named: Vec<String> = choices.iter().map(Value::to_string).collect();
+            let named = choices.iter().map(Value::to_string).collect::<Vec<_>>();
             return Err(format!("Invalid {key}: use one of {}", named.join(", ")));
         }
         // A whole number past i64 is still a number; it counts as too large rather than skipping the check.
@@ -1042,8 +1039,8 @@ fn validate_args(name: &str, args: &Value) -> Result<(), String> {
         }
         if let Some(text) = value.as_str() {
             let length = text.chars().count();
-            if rule["minLength"].as_u64().is_some_and(|n| length < n as usize)
-                || rule["maxLength"].as_u64().is_some_and(|n| length > n as usize)
+            if rule["minLength"].as_u64().is_some_and(|n| length < n as _)
+                || rule["maxLength"].as_u64().is_some_and(|n| length > n as _)
             {
                 return Err(format!("Invalid length for {key}"));
             }
@@ -1349,7 +1346,7 @@ mod tests {
 
     #[test]
     fn a_page_says_whether_there_is_more() {
-        let items: Vec<Value> = (0..5).map(|i| json!(i)).collect();
+        let items = (0..5).map(|i| json!(i)).collect::<Vec<_>>();
         let first = Page::of(&json!({"limit":2}), 30).answer("items", items.clone());
         assert_eq!(
             (first["items"].clone(), first["total"].clone(), first["more"].clone()),
@@ -1382,7 +1379,7 @@ mod tests {
                 "validation":{"projects":[format!("{home}/project/gone")],"roots":[{"path":format!("{home}/project"),"online":true}],
                     "sources":files.iter().enumerate().map(|(i, f)| json!({"path":f,"identity":hash(i)})).collect::<Vec<_>>()}})
         };
-        let mut out = Vec::new();
+        let mut out = vec![];
         for i in 0..2 {
             let (old, new) = (format!("{home}/project/old{i}"), format!("{home}/project/_archive/p{i}"));
             out.push(json!({"id":format!("reconnect:-home-me-project-old{i}"),"category":"reconnect","confidence":"high",
@@ -1392,8 +1389,8 @@ mod tests {
                     {"kind":"rewrite","label":"Rewrite cwd in Claude logs","detail":format!("40 lines → {}", tilde(&new))}],
                 "action":{"type":"reconnect-claude","dir":format!("{home}/.claude/projects/old{i}"),"pairs":[[old,new]]}}));
             // Codex sessions that still name the old folder: one rewrite, and every file in the action.
-            let files: Vec<String> =
-                (0..150).map(|k| format!("{home}/.codex/sessions/2026/09/rollout-{i}-{k:04}.jsonl")).collect();
+            let files =
+                (0..150).map(|k| format!("{home}/.codex/sessions/2026/09/rollout-{i}-{k:04}.jsonl")).collect::<Vec<_>>();
             out.push(json!({"id":format!("orphan:codex:{old}"),"category":"reconnect","confidence":"high",
                 "title":format!("Reconnect 150 Codex sessions to p{i}"),"nodeId":new,
                 "why":format!("p{i} used to live at {}: its Claude logs still say so. These sessions stayed at the old address.", tilde(&old)),
@@ -1413,7 +1410,7 @@ mod tests {
             "action":{"type":"clear","paths":(0..15).flat_map(|i| ["node_modules", "target", "dist"].map(|part| format!("{}/{part}", project(i)))).collect::<Vec<_>>()}}));
         for i in 0..3 {
             let copies = [project(i), format!("{home}/project/copies/p{i}"), format!("{home}/Downloads/p{i}")];
-            let shown: Vec<String> = copies.iter().map(|c| tilde(c)).collect();
+            let shown = copies.iter().map(|c| tilde(c)).collect::<Vec<_>>();
             out.push(json!({"id":format!("dup:{}",hash(i)),"category":"duplicate","confidence":"med",
                 "title":format!("p{i} exists in 3 places"),
                 "why":format!("{} share their first commit. One is probably a stale copy.", shown.join(" and ")),
@@ -1442,14 +1439,14 @@ mod tests {
             // 2, 5, 12 and 40 Codex sessions in turn, and 500 in one group.
             let count = if i == 11 { 500 } else { [2, 5, 12, 40][i % 4] };
             let gone = format!("{home}/project/deleted-{i}");
-            let files: Vec<String> = (0..count)
+            let files = (0..count)
                 .map(|k| {
                     let day = 1 + k % 28;
                     format!(
                         "{home}/.codex/sessions/2026/09/{day:02}/rollout-2026-09-{day:02}T10-11-12-{i:04}{k:08}-aaaa-bbbb-cccc-dddddddddddd.jsonl"
                     )
                 })
-                .collect();
+                .collect::<Vec<_>>();
             let id = format!("orphan:codex:{gone}:{}", hash(1000 + i));
             let title = format!("{count} Codex sessions for deleted deleted-{i}");
             let why = format!("{} no longer exists. Last used 2026-09-12.", tilde(&gone));
@@ -1518,12 +1515,12 @@ mod tests {
         }
         let mut nodes = serde_json::Map::new();
         for i in 0..60 {
-            let tasks: Vec<Value> = (0..20)
-                .map(|t| {
+            let tasks = (0..20)
+                .map(|t: i32| {
                     json!({"done":t % 3 == 0,"file":".laci.md","kind":"check","line":5 + t,"section":"Next",
                     "text":format!("To-do {t} of p{i}: {}", "a few more words ".repeat(8))})
                 })
-                .collect();
+                .collect::<Vec<_>>();
             let issues = if i % 2 == 0 {
                 json!([{"code":"no-remote","severity":"high","title":"No remote","detail":"10 commits exist only on this disk"}])
             } else if i % 6 == 1 {
@@ -1543,15 +1540,15 @@ mod tests {
                 "agents":{"claude":[format!("claude-{i}")],
                     "items":if i == 0 { json!((0..20).map(|k| format!("codex:{k}")).collect::<Vec<_>>()) } else { json!([]) }}}));
         }
-        let reports: Vec<Value> = (0..22)
+        let reports = (0..22)
             .map(|i| json!({"id":format!("2026-10-{:02}-report-{i}.md", 1 + i),"title":format!("Report {i}: {}", "title words ".repeat(6)),
                 "date":"2026-10-15","file":format!("{}/notes/2026-10-{:02}-report-{i}.md", home.display(), 1 + i),
                 "projects":(0..4).map(|p| project((i + p) % 60)).collect::<Vec<_>>(),"sessions":["a","b"],
                 "summary":"s".repeat(400),"open":(0..i % 9).map(|k| format!("Open item {k}: {}", "words ".repeat(20))).collect::<Vec<_>>(),
                 "openCount":i % 9 + usize::from(i % 9 == 8) * 3,"closedCount":1}))
-            .collect();
+            .collect::<Vec<_>>();
         let mut claude = serde_json::Map::new();
-        let logs: Vec<Value> = (0..64).map(session).chain((0..30).map(subagent)).collect();
+        let logs = (0..64).map(session).chain((0..30).map(subagent)).collect::<Vec<_>>();
         claude.insert(
             "claude-0".into(),
             json!({"dir":"p0","path":project(0),"name":"p0","memory":"memory","bytes":1,
@@ -1643,11 +1640,11 @@ mod tests {
         let id = string(report, "id").to_owned();
         let found = call(&mut service, "open_items", &json!({"project":big,"kind":"report"})).unwrap();
         let items = array(&found["items"]);
-        let listed: Vec<(&str, &str)> = items
+        let listed = items
             .iter()
             .filter(|i| i["report"] == id.as_str())
             .map(|i| (string(i, "item"), string(i, "text")))
-            .collect();
+            .collect::<Vec<_>>();
         assert_eq!(listed, [("2", "p0 has no remote")], "numbered as in the report");
         assert_eq!(found["reports"][&id]["hidden"], 1);
     }
@@ -1693,17 +1690,17 @@ mod tests {
         assert_eq!(first["issues"][0]["severity"], "high", "work that could be lost comes first");
         assert!(first["issues"][0]["muted"].is_null(), "a muted check doesn't count as work at risk");
         assert!(first.get("tasks").is_none());
-        let ranks: Vec<bool> = array(&attention["projects"])
+        let ranks = array(&attention["projects"])
             .iter()
             .map(|n| array(&n["issues"]).iter().any(|i| i["severity"] == "high" && i["muted"] != true))
-            .collect();
+            .collect::<Vec<_>>();
         assert!(ranks.windows(2).all(|w| w[0] >= w[1]), "every live high check before the rest");
         let reports = call(&mut service, "list_reports", &json!({"limit":5,"offset":20})).unwrap();
         assert_eq!((reports["reports"].as_array().unwrap().len(), reports["total"].clone()), (2, json!(22)));
         assert_eq!(reports["more"], false);
         // Tidy up: every suggestion once, in the scan's order, 30 to a page, and each page small enough to read.
         let offered = array(&service.current.as_ref().unwrap()["proposals"]);
-        let mut listed = Vec::new();
+        let mut listed = vec![];
         let mut offset = 0;
         loop {
             let page = call(&mut service, "tidy_suggestions", &json!({"offset":offset})).unwrap();
@@ -1730,7 +1727,7 @@ mod tests {
         assert_eq!(group["ops"][0]["kind"], "move");
         // Its preview in apply_suggestion lists all 500 operations, a page at a time, without the review token.
         let full = offered.iter().find(|p| p["id"] == group["id"]).unwrap();
-        let mut ops = Vec::new();
+        let mut ops = vec![];
         loop {
             let plan = preview(full, &json!({"offset":ops.len()}));
             let size = serde_json::to_string(&plan).unwrap().len();
@@ -1779,13 +1776,13 @@ mod tests {
             .max_by_key(|p| array(&p["ops"]).len())
             .unwrap();
         assert_eq!(array(&group["ops"]).len(), 500);
-        let groups: Vec<Value> = (0..30)
+        let groups = (0..30)
             .map(|i| {
                 let mut copy = group.clone();
                 copy["id"] = json!(format!("{}-{i}", string(&group, "id")));
                 copy
             })
-            .collect();
+            .collect::<Vec<_>>();
         service.current.as_mut().unwrap()["proposals"] = json!(groups);
         let page = call(&mut service, "tidy_suggestions", &json!({})).unwrap();
         let size = serde_json::to_string(&page).unwrap().len();

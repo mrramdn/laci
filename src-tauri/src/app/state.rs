@@ -66,7 +66,7 @@ impl Engine {
         Ok(())
     }
     /// What a change is refused with while a backup or a move of the copy runs: a move is told as one.
-    fn long_refusal(&self) -> &'static str {
+    const fn long_refusal(&self) -> &'static str {
         if self.moves_running > 0 { MOVING } else { COPYING }
     }
     /// Counts the long action `name` as running, until [`Engine::end_long`].
@@ -185,7 +185,7 @@ pub struct Work {
 }
 impl RefreshQueue {
     pub fn request(&self, refresh: Refresh) -> u64 {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if refresh.needed() {
             state.refresh.merge(refresh);
             state.requested += 1;
@@ -194,22 +194,22 @@ impl RefreshQueue {
         state.requested
     }
     pub fn take(&self) -> Work {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         while !state.refresh.needed() {
-            state = self.wake.wait(state).unwrap_or_else(|e| e.into_inner());
+            state = self.wake.wait(state).unwrap_or_else(std::sync::PoisonError::into_inner);
         }
         state.running = true;
         Work { refresh: std::mem::take(&mut state.refresh), ticket: state.requested }
     }
     pub fn retry(&self, work: Work, refresh: Refresh) {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         state.refresh.merge(work.refresh);
         state.refresh.merge(refresh);
         state.running = false;
         self.wake.notify_all();
     }
     pub fn finish(&self, work: Work, error: Option<String>) {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         state.completed = work.ticket;
         state.error = error;
         state.running = false;
@@ -223,7 +223,7 @@ impl RefreshQueue {
         state.error.clone().map_or(Ok(()), Err)
     }
     pub fn busy(&self) -> bool {
-        self.state.lock().map(|s| s.running || s.refresh.needed()).unwrap_or(false)
+        self.state.lock().is_ok_and(|s| s.running || s.refresh.needed())
     }
 }
 

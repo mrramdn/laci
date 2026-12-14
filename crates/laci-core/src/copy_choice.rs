@@ -118,7 +118,7 @@ impl Choice {
     }
 
     /// Whether chats outside every scanned and chosen folder are copied.
-    pub fn outside(&self) -> bool {
+    pub const fn outside(&self) -> bool {
         self.outside
     }
 
@@ -126,7 +126,7 @@ impl Choice {
     /// scan knows which chats it took ([`Choice::taken`]).
     pub fn state(&self) -> Value {
         // The chosen folders are in `paths` already.
-        let known: Vec<&PathBuf> = self.known.iter().filter(|path| !self.chosen_set.contains(*path)).collect();
+        let known = self.known.iter().filter(|path| !self.chosen_set.contains(*path)).collect::<Vec<_>>();
         json!({"paths":self.chosen,"outside":self.outside,"known":known})
     }
 
@@ -200,7 +200,7 @@ fn started_in(dir: &Path) -> Option<PathBuf> {
     walkdir::WalkDir::new(dir)
         .follow_links(false)
         .into_iter()
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "jsonl"))
         .take(LOGS)
         .find_map(|e| agents::first_location(e.path(), "cwd"))
@@ -261,10 +261,10 @@ pub(crate) struct Moved {
 /// where it went, or `None` when the choice names none of them.
 pub(crate) fn moved(env: &Env, cfg: &Value, pairs: &[(PathBuf, PathBuf)]) -> Option<Moved> {
     let Only { chosen, outside } = read(env, &cfg["backupOnly"])?;
-    let relocated: Vec<(PathBuf, PathBuf)> = chosen
+    let relocated = chosen
         .iter()
         .filter_map(|path| Some((path.clone(), pairs.iter().find_map(|(from, to)| relocate(from, to, path))?)))
-        .collect();
+        .collect::<Vec<_>>();
     if relocated.is_empty() {
         return None;
     }
@@ -316,8 +316,8 @@ pub(crate) fn undone(env: &Env, before: &Value, after: &Value, now: &Value) -> V
     let (Some(after), Some(now)) = (read(env, after), read(env, now)) else {
         return saved(env, before.chosen, before.outside);
     };
-    let ticked: Vec<&PathBuf> = after.chosen.iter().filter(|p| !before.chosen.contains(p)).collect();
-    let mut chosen: Vec<PathBuf> = now.chosen.into_iter().filter(|p| !ticked.contains(&p)).collect();
+    let ticked = after.chosen.iter().filter(|p| !before.chosen.contains(p)).collect::<Vec<_>>();
+    let mut chosen = now.chosen.into_iter().filter(|p| !ticked.contains(&p)).collect::<Vec<_>>();
     chosen.extend(before.chosen.iter().filter(|p| !after.chosen.contains(p)).cloned());
     let outside = if now.outside == after.outside { before.outside } else { now.outside };
     saved(env, chosen, outside)

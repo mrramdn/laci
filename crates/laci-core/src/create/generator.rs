@@ -6,10 +6,13 @@ use std::{
     io::{Read, Seek, SeekFrom},
     path::Path,
     process::Stdio,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{atomic::{AtomicBool, Ordering}, LazyLock},
     thread,
     time::{Duration, Instant},
 };
+
+static PROGRAM_ID_VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.+-]{0,79}$").unwrap());
+static NAME_VALIDATION_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap());
 
 pub fn recipes(env: &Env) -> Vec<Value> {
     let mut recipes = vec![
@@ -19,11 +22,10 @@ pub fn recipes(env: &Env) -> Vec<Value> {
     recipes
 }
 fn validate(r: &Value) -> Result<Value> {
-    let name = r["name"].as_str().unwrap_or("").trim();
-    let id = r["id"].as_str().unwrap_or("");
-    let program = r["program"].as_str().unwrap_or("");
-    let simple = regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$").unwrap();
-    if name.is_empty() || name.len() > 100 || !simple.is_match(id) || id == "vite" || !simple.is_match(program) {
+    let name = r["name"].as_str().unwrap_or_default().trim();
+    let id = r["id"].as_str().unwrap_or_default();
+    let program = r["program"].as_str().unwrap_or_default();
+    if name.is_empty() || name.len() > 100 || !PROGRAM_ID_VALIDATION_REGEX.is_match(id) || id == "vite" || !PROGRAM_ID_VALIDATION_REGEX.is_match(program) {
         return Err("Recipe needs a name, a unique ID (other than vite), and a program name".into());
     }
     let args = r["args"].as_array().ok_or("Recipe args must be an array of strings")?;
@@ -33,8 +35,8 @@ fn validate(r: &Value) -> Result<Value> {
     {
         return Err("Recipe args must include {name} and contain at most 50 arguments".into());
     }
-    let runtime = r["runtime"].as_str().unwrap_or("");
-    if !runtime.is_empty() && !simple.is_match(runtime) {
+    let runtime = r["runtime"].as_str().unwrap_or_default();
+    if !runtime.is_empty() && !PROGRAM_ID_VALIDATION_REGEX.is_match(runtime) {
         return Err("Use a runtime program name".into());
     }
     Ok(
@@ -62,7 +64,7 @@ pub struct Plan {
 }
 impl Plan {
     pub fn preview(&self) -> Value {
-        let mut missing = Vec::new();
+        let mut missing = vec![];
         for program in [&self.program, &self.runtime].into_iter().filter(|s| !s.is_empty()) {
             if !available(program) {
                 missing.push(program.clone());
@@ -76,7 +78,7 @@ impl Plan {
         if self.recipe == "vite"
             && let Some(version) = &runtime_version
         {
-            let parts: Vec<u32> = version.trim_start_matches('v').split('.').filter_map(|v| v.parse().ok()).collect();
+            let parts = version.trim_start_matches('v').split('.').filter_map(|v| v.parse::<u8>().ok()).collect::<Vec<_>>();
             if parts.len() < 2
                 || !(parts[0] == 20 && parts[1] >= 19 || parts[0] == 22 && parts[1] >= 12 || parts[0] > 22)
             {
@@ -93,7 +95,7 @@ pub fn plan(env: &Env, r: &Value) -> Result<Plan> {
     let id = r["recipe"].as_str().unwrap_or("vite");
     let recipe = recipes(env).into_iter().find(|v| v["id"] == id).ok_or("Unknown generator recipe")?;
     let name = r["name"].as_str().unwrap_or("my-app");
-    if !regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").unwrap().is_match(name) {
+    if !NAME_VALIDATION_REGEX.is_match(name) {
         return Err("Choose a valid project name for the preview".into());
     }
     let template = r["generatorTemplate"].as_str().unwrap_or("react-ts");
@@ -131,7 +133,7 @@ pub fn plan(env: &Env, r: &Value) -> Result<Plan> {
             .iter()
             .map(|a| a.as_str().unwrap().replace("{name}", name).replace("{template}", template))
             .collect(),
-        runtime: recipe["runtime"].as_str().unwrap_or("").into(),
+        runtime: recipe["runtime"].as_str().unwrap_or_default().into(),
         download: recipe["download"] == true,
     })
 }
@@ -143,7 +145,7 @@ pub fn run(plan: &Plan, cwd: &Path, cancel: &AtomicBool, progress: &dyn Fn(&str)
     if cancel.load(Ordering::Relaxed) {
         return Err("Generator cancelled".into());
     }
-    progress(&format!("{}\n", preview["command"].as_str().unwrap_or("")));
+    progress(&format!("{}\n", preview["command"].as_str().unwrap_or_default()));
     let output = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
     let mut reader = output.reopen().map_err(|e| e.to_string())?;
     let mut command = process::start(&plan.program, &plan.args);
@@ -162,7 +164,7 @@ pub fn run(plan: &Plan, cwd: &Path, cancel: &AtomicBool, progress: &dyn Fn(&str)
             if cancel.load(Ordering::Relaxed) {
                 return Err("Generator cancelled".into());
             }
-            if started.elapsed() > Duration::from_secs(900) {
+            if started.elapsed() > Duration::from_mins(15) {
                 return Err("Generator exceeded 15 minutes".into());
             }
             if offset > 16_000_000 {
@@ -193,7 +195,7 @@ fn drain(file: &mut File, offset: &mut u64, progress: &dyn Fn(&str)) -> Result<(
     if end > *offset {
         // Reading the latest output stays bounded even when a noisy generator floods stdout.
         file.seek(SeekFrom::Start((*offset).max(end.saturating_sub(32_768)))).map_err(|e| e.to_string())?;
-        let mut bytes = Vec::new();
+        let mut bytes = vec![];
         (&mut *file).take(32_768).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         *offset = end;
         progress(&String::from_utf8_lossy(&bytes));

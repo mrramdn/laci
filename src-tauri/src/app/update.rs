@@ -31,7 +31,7 @@ const RELEASES: &str = "https://github.com/mrramdn/laci/releases";
 const ENDPOINT: &str = "LACI_UPDATE_ENDPOINT";
 /// The first look waits for the first scan to settle. Later ones come every hour and go out once a day has passed.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
-const LOOK_AGAIN: Duration = Duration::from_secs(60 * 60);
+const LOOK_AGAIN: Duration = Duration::from_hours(1);
 /// How long an update or a restart waits for a change to finish before it refuses.
 const BUSY_WAIT: Duration = Duration::from_secs(2);
 /// Every progress event carries the notes, so very long ones are cut.
@@ -190,7 +190,7 @@ impl Updates {
         }
     }
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
     pub fn status(&self) -> Value {
         let enabled = consent(&config::load(&self.env));
@@ -326,7 +326,7 @@ impl Updates {
     }
     /// Records how much has arrived; true when the whole percent changed and the window should hear of it.
     fn progress(&self, received: u64, total: Option<u64>) -> bool {
-        let percent = total.filter(|total| *total > 0).map(|total| (received.min(total) * 100 / total) as u8);
+        let percent = total.filter(|total| *total > 0).map(|total| (received.min(total) * 100 / total) as _);
         let mut inner = self.lock();
         if inner.phase != Phase::Downloading || inner.progress == percent {
             return false;
@@ -348,7 +348,7 @@ impl Updates {
     }
     fn wake(&self) {
         let (woken, signal) = &*self.wake;
-        *woken.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        *woken.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
         signal.notify_all();
     }
 }
@@ -379,7 +379,7 @@ pub fn install_kind() -> Install {
 
 /// A deb or an rpm belongs to the package manager, and a copy with no bundle type was put in place by
 /// install-desktop.sh or a build. An AppImage is replaced through `$APPIMAGE`, so one that runs unpacked can't be.
-fn decide(bundle: Option<BundleType>, appimage: bool) -> Install {
+const fn decide(bundle: Option<BundleType>, appimage: bool) -> Install {
     match bundle {
         Some(BundleType::AppImage) if appimage => Install::Click,
         _ => Install::Notice,
@@ -448,7 +448,7 @@ fn updater<R: tauri::Runtime>(
         .updater_builder()
         .timeout(Duration::from_secs(30))
         .configure_client(|client| {
-            client.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60))
+            client.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_mins(1))
         })
         .version_comparator(|current, release| {
             release.version > current && (release.version.pre.is_empty() || !current.pre.is_empty())
@@ -494,7 +494,7 @@ fn debug(state: &Arc<AppState>, message: String) {
     let weak = Arc::downgrade(state);
     let _ = thread::Builder::new().name("laci-update-log".into()).spawn(move || {
         if let Some(state) = weak.upgrade() {
-            state.engine.lock().unwrap_or_else(|e| e.into_inner()).service.debug(&message);
+            state.engine.lock().unwrap_or_else(std::sync::PoisonError::into_inner).service.debug(&message);
         }
     });
 }
@@ -525,9 +525,9 @@ pub(super) fn watch(state: &Arc<AppState>) {
         loop {
             {
                 let (woken, signal) = &*wake;
-                let mut woken = woken.lock().unwrap_or_else(|e| e.into_inner());
+                let mut woken = woken.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if !*woken {
-                    woken = signal.wait_timeout(woken, wait).unwrap_or_else(|e| e.into_inner()).0;
+                    woken = signal.wait_timeout(woken, wait).unwrap_or_else(std::sync::PoisonError::into_inner).0;
                 }
                 *woken = false;
             }
@@ -544,7 +544,7 @@ pub(super) fn watch(state: &Arc<AppState>) {
 fn check(state: &Arc<AppState>, manual: bool) -> Value {
     let updates = &state.updates;
     let asked = Instant::now();
-    let mut last = updates.checking.lock().unwrap_or_else(|e| e.into_inner());
+    let mut last = updates.checking.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let answered = last.is_some_and(|(ended, by_user)| ended > asked && (by_user || !manual));
     if answered || (!manual && !updates.wants_check(Utc::now())) || !updates.begin_check() {
         return updates.status();
@@ -670,7 +670,7 @@ mod tests {
         let address = listener.local_addr().unwrap();
         thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
-                let mut head = Vec::new();
+                let mut head = vec![];
                 let mut byte = [0];
                 while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|read| read == 1) {
                     head.push(byte[0]);

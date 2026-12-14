@@ -62,7 +62,7 @@ fn run() -> Result<()> {
 /// Programs the engine starts are found on PATH. With only folders of the demo home on it, none of your own tools
 /// (`gh` asking GitHub who you are, an agent) can run, and Git can't be sent to a remote.
 fn guard(home: &Path) -> Result<()> {
-    if std::env::var("GIT_ALLOW_PROTOCOL").as_deref() != Ok("file") {
+    if !matches!(std::env::var("GIT_ALLOW_PROTOCOL").as_deref(), Ok("file")) {
         return Err("set GIT_ALLOW_PROTOCOL=file so Git can't reach the network".into());
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -193,7 +193,7 @@ fn steady(fixtures: &mut Value, now: &str) {
         if let Some((_, bytes)) = sizes.iter().find(|(id, _)| part["id"] == *id) {
             part["bytes"] = json!(bytes);
         }
-        total += part["bytes"].as_u64().unwrap_or(0);
+        total += part["bytes"].as_u64().unwrap_or_default();
     }
     fixtures["storage"]["total"] = json!(total);
 }
@@ -209,13 +209,13 @@ fn disks(roots: &mut Value) {
 /// The Log's ids hold the time to the millisecond and the process id. They are numbered instead, newest highest.
 /// Entries point at each other by id.
 fn log_ids(entries: &mut Value, now: &str) {
-    let entries: Vec<&mut Value> = entries.as_array_mut().into_iter().flatten().collect();
+    let entries = entries.as_array_mut().into_iter().flatten().collect::<Vec<_>>();
     let prefix = now.replace([':', '.'], "-");
-    let ids: BTreeMap<String, String> = entries
+    let ids = entries
         .iter()
         .enumerate()
         .filter_map(|(i, entry)| Some((entry["id"].as_str()?.to_owned(), format!("{prefix}-{}", entries.len() - i))))
-        .collect();
+        .collect::<BTreeMap<_, _>>();
     for entry in entries {
         for key in ["id", "undoes"] {
             if let Some(new) = entry[key].as_str().and_then(|old| ids.get(old)) {

@@ -40,9 +40,7 @@ pub fn within(path: &Path, root: &Path) -> bool {
 
 /// `path` as `~/…` when it is in home, as config.json keeps them.
 pub fn tilde(path: &Path, home: &Path) -> String {
-    below(home, path)
-        .map(|p| if p.as_os_str().is_empty() { "~".to_owned() } else { format!("~/{}", p.display()) })
-        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+    below(home, path).map_or_else(|| path.to_string_lossy().into_owned(), |p| if p.as_os_str().is_empty() { "~".to_owned() } else { format!("~/{}", p.display()) })
 }
 
 /// Check both the spelling and the existing filesystem, including missing destinations below symlinks.

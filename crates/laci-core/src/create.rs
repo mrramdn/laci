@@ -10,10 +10,13 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{atomic::{AtomicBool, Ordering}, LazyLock},
     time::Duration,
 };
 pub mod generator;
+
+static REQUEST_NAME_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z\d][\w.-]{0,99}$").unwrap());
+static REQUEST_URL_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^(https://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$").unwrap());
 
 pub fn templates(env: &Env) -> Vec<String> {
     let mut choices: Vec<_> = files::entries(&env.config_dir.join("templates"))
@@ -74,11 +77,11 @@ pub fn hosts() -> Value {
     })
 }
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    crate::git::make(dir, args, Duration::from_secs(60))
+    crate::git::make(dir, args, Duration::from_mins(1))
 }
 /// Questions about the new repository, asked the same guarded way as everywhere else.
 fn git_read(dir: &Path, args: &[&str]) -> Result<String> {
-    crate::git::plain(dir, args, Duration::from_secs(60))
+    crate::git::plain(dir, args, Duration::from_mins(1))
 }
 
 pub fn create_project(env: &Env, request: &Value) -> Result<Value> {
@@ -88,8 +91,8 @@ pub fn create_with_progress(env: &Env, request: &Value, cancel: &AtomicBool, pro
     ops::with_lock(env, || create_unlocked(env, request, cancel, progress))
 }
 fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(&str)) -> Result<Value> {
-    let name = r["name"].as_str().unwrap_or("").trim();
-    if !regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").unwrap().is_match(name) {
+    let name = r["name"].as_str().unwrap_or_default().trim();
+    if !REQUEST_NAME_REGEX.is_match(name) {
         return Err("Name: letters, numbers, dots, dashes or underscores, no spaces".into());
     }
     let parent = paths::workspace_path(r["parent"].as_str().ok_or("Pick a location")?, env)?;
@@ -103,26 +106,25 @@ fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(
     }
     let summary = r["summary"]
         .as_str()
-        .unwrap_or("")
+        .unwrap_or_default()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
         .take(300)
         .collect::<String>();
-    let from = r["from"].as_str().unwrap_or("");
+    let from = r["from"].as_str().unwrap_or_default();
     let remote = r["remote"].as_str().unwrap_or("none");
     if !["none", "github", "gitlab", "both"].contains(&remote) {
         return Err("Pick where to push it".into());
     }
-    let url = r["url"].as_str().unwrap_or("").trim();
-    if from == "clone"
-        && !regex::Regex::new(r"^(https://[^\s]+|git@[^\s:]+:[^\s]+|ssh://[^\s]+)$").unwrap().is_match(url)
+    let url = r["url"].as_str().unwrap_or_default().trim();
+    if from == "clone" && !REQUEST_URL_REGEX.is_match(url)
     {
         return Err("Repo URL: https://… or git@host:owner/repo".into());
     }
     let template_source = if from == "template" {
-        let source = template_folder(env, r["template"].as_str().unwrap_or(""))?;
+        let source = template_folder(env, r["template"].as_str().unwrap_or_default())?;
         sidecar::plain_path(&source)?;
         if !source.is_dir() {
             return Err("The template folder is unavailable".into());
@@ -247,7 +249,7 @@ fn create_unlocked(env: &Env, r: &Value, cancel: &AtomicBool, progress: &dyn Fn(
                     "glab",
                     &["repo", "create", name, "--private", "--skipGitInit", "--defaultBranch", "main"],
                     None,
-                    Duration::from_secs(60),
+                    Duration::from_mins(1),
                 );
                 let url = made
                     .and_then(|_| process::run("glab", &["api", "user"], None, Duration::from_secs(15)))
